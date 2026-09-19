@@ -18,6 +18,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/widgets/menu/menu_add_action_callback.h"
 #include "ui/widgets/scroll_area.h"
 #include "ui/search_field_controller.h"
+#include "ui/delayed_activation.h"
 #include "ui/ui_utility.h"
 #include "data/data_peer.h"
 #include "data/data_user.h"
@@ -221,6 +222,7 @@ void Widget::fillTopBarMenu(const Ui::Menu::MenuCallback &addAction) {
 			type);
 		if (id) {
 			addAction(tr::lng_context_new_window(tr::now), [=] {
+				Ui::PreventDelayedActivation();
 				window->showInNewWindow(id);
 			}, &st::menuIconNewWindow);
 		}
