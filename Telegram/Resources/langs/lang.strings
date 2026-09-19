@@ -9036,3 +9036,11 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "ayu_UtilityRestartRequired" = "The app will close in 5 seconds.";
 "ayu_MediaFilterBarShow" = "Show filter bar";
 "ayu_MediaFilterBarHide" = "Hide filter bar";
+"ayu_MediaFilterTitle" = "Filter media";
+"ayu_MediaFilterSizeMin" = "Min size, MB";
+"ayu_MediaFilterSizeMax" = "Max size, MB";
+"ayu_MediaFilterDurationMin" = "Min duration, m:ss";
+"ayu_MediaFilterDurationMax" = "Max duration, m:ss";
+"ayu_MediaFilterSortDate" = "Newest first";
+"ayu_MediaFilterSortSize" = "Largest first";
+"ayu_MediaFilterSortDuration" = "Longest first";
