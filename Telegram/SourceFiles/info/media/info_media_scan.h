@@ -62,6 +62,9 @@ public:
 	[[nodiscard]] int scanned() const {
 		return int(_entries.size());
 	}
+	[[nodiscard]] int skipped() const {
+		return _skipped;
+	}
 	[[nodiscard]] std::optional<int> total() const {
 		return _total;
 	}
@@ -93,6 +96,7 @@ private:
 	State _state = State::Idle;
 	std::vector<ScanEntry> _entries;
 	std::optional<int> _total;
+	int _skipped = 0;
 	bool _migratedPass = false;
 	rpl::event_stream<> _updates;
 	rpl::lifetime _changesLifetime;

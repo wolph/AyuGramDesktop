@@ -74,6 +74,7 @@ void MediaScan::start() {
 	_changesLifetime.destroy();
 	_entries.clear();
 	_total = std::nullopt;
+	_skipped = 0;
 	_migratedPass = false;
 	_state = State::Running;
 	_updates.fire({});
@@ -85,6 +86,7 @@ void MediaScan::cancel() {
 	_changesLifetime.destroy();
 	_entries.clear();
 	_total = std::nullopt;
+	_skipped = 0;
 	_migratedPass = false;
 	_state = State::Idle;
 	_updates.fire({});
@@ -138,6 +140,7 @@ void MediaScan::applyPage(
 			smallest = std::min(smallest, IdFromMessage(message));
 		}
 	});
+	_skipped += received - int(parsed.messageIds.size());
 	for (const auto id : parsed.messageIds) {
 		const auto item = _session->data().message(FullMsgId(peer->id, id));
 		if (item) {
