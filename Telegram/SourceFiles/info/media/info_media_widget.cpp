@@ -209,13 +209,11 @@ void Widget::fillTopBarMenu(const Ui::Menu::MenuCallback &addAction) {
 	const auto window = controller()->parentController();
 	const auto separated = (window->windowId().type
 		== Window::SeparateType::SharedMedia);
-	if (!separated) {
-		const auto key = controller()->key();
-		const auto sublist = key.sublist();
+	const auto key = controller()->key();
+	if (!separated && !key.sublist()) {
 		const auto topic = key.topic();
-		const auto peer = sublist ? sublist->sublistPeer().get() : key.peer();
 		const auto id = SeparateId(
-			peer,
+			key.peer(),
 			topic ? topic->rootId() : MsgId(),
 			type);
 		if (id) {
