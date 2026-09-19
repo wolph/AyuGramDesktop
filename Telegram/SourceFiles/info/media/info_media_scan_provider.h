@@ -7,6 +7,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #pragma once
 
+#include "base/flat_map.h"
+#include "base/timer.h"
 #include "info/media/info_media_common.h"
 #include "info/media/info_media_filter.h"
 #include "info/media/info_media_scan.h"
@@ -125,10 +127,12 @@ private:
 	MediaFilter _filter;
 
 	std::vector<ScanEntry> _filtered;
+	base::flat_map<FullMsgId, int> _positions;
 	ScanSummary _summary;
 	std::unordered_map<UniversalMsgId, CachedItem> _layouts;
 	rpl::event_stream<not_null<BaseLayout*>> _layoutRemoved;
 	rpl::event_stream<> _refreshed;
+	base::Timer _rebuildTimer;
 
 	rpl::lifetime _lifetime;
 

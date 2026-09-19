@@ -23,6 +23,11 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "main/main_session.h"
 
 namespace Info::Media {
+namespace {
+
+constexpr auto kScanRebuildDelay = crl::time(300);
+
+} // namespace
 
 ScanProvider::ScanProvider(
 	not_null<AbstractController*> controller,
@@ -33,7 +38,8 @@ ScanProvider::ScanProvider(
 , _peer(controller->key().peer())
 , _migrated(controller->migrated())
 , _type(controller->section().mediaType())
-, _filter(filter) {
+, _filter(filter)
+, _rebuildTimer([=] { rebuild(); }) {
 	_controller->session().data().itemRemoved(
 	) | rpl::on_next([this](auto item) {
 		itemRemoved(item);
@@ -48,7 +54,7 @@ ScanProvider::ScanProvider(
 
 	_scan->updates(
 	) | rpl::on_next([=] {
-		rebuild();
+		_rebuildTimer.callOnce(kScanRebuildDelay);
 	}, _lifetime);
 
 	rebuild();
@@ -61,7 +67,8 @@ void ScanProvider::setFilter(MediaFilter filter) {
 	const auto sizeWas = _filter.sizeActive();
 	_filter = filter;
 	if (sizeWas != _filter.sizeActive()) {
-		_layouts.clear();
+		markLayoutsStale();
+		clearStaleLayouts();
 	}
 	rebuild();
 }
@@ -99,6 +106,11 @@ void ScanProvider::rebuild() {
 				: byId(a, b);
 		});
 		break;
+	}
+	_positions.clear();
+	_positions.reserve(_filtered.size());
+	for (auto i = 0; i != int(_filtered.size()); ++i) {
+		_positions.emplace(_filtered[i].fullId, i);
 	}
 	_summary = summary;
 	_refreshed.fire({});
@@ -275,9 +287,8 @@ bool ScanProvider::isMyItem(not_null<const HistoryItem*> item) {
 }
 
 int ScanProvider::indexOf(not_null<const HistoryItem*> item) const {
-	const auto fullId = item->fullId();
-	const auto i = ranges::find(_filtered, fullId, &ScanEntry::fullId);
-	return (i != end(_filtered)) ? int(i - begin(_filtered)) : -1;
+	const auto i = _positions.find(item->fullId());
+	return (i != end(_positions)) ? i->second : -1;
 }
 
 bool ScanProvider::isAfter(
@@ -329,6 +340,7 @@ void ScanProvider::applyDragSelection(
 		++till;
 	}
 	if (from >= till) {
+		selected.clear();
 		return;
 	}
 	for (auto i = selected.begin(); i != selected.end();) {
