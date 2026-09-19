@@ -239,8 +239,17 @@ void Provider::checkPreload(
 		- kPreloadIfLessThanScreens;
 	const auto minUniversalIdDelta = (minScreenDelta * visibleHeight)
 		/ minItemHeight;
+	const auto visibleInSlice = int(_slice.size()) - _hiddenInSlice;
+	const auto fullyLoaded = topLoaded && bottomLoaded;
+	const auto ceiling = kHiddenGrowCeiling * preloadIdsLimit;
+	const auto grow = !fullyLoaded
+		&& visibleInSlice < preloadIdsLimitMin
+		&& _idsLimit < ceiling;
+	if (grow) {
+		_idsLimit = std::min(ceiling, std::max(_idsLimit * 2, preloadIdsLimit));
+	}
 	const auto preloadAroundItem = [&](not_null<BaseLayout*> layout) {
-		auto preloadRequired = false;
+		auto preloadRequired = grow;
 		auto universalId = GetUniversalId(layout);
 		if (!preloadRequired) {
 			preloadRequired = (_idsLimit < preloadIdsLimitMin);
@@ -253,26 +262,18 @@ void Provider::checkPreload(
 			preloadRequired = (qAbs(*delta) >= minUniversalIdDelta);
 		}
 		if (preloadRequired) {
-			_idsLimit = preloadIdsLimit;
+			_idsLimit = std::max(_idsLimit, preloadIdsLimit);
 			_universalAroundId = universalId;
 			refreshViewer();
 		}
 	};
 
-	const auto visibleInSlice = int(_slice.size()) - _hiddenInSlice;
-	const auto fullyLoaded = topLoaded && bottomLoaded;
-	const auto ceiling = kHiddenGrowCeiling * preloadIdsLimit;
-	if (!fullyLoaded
-		&& visibleInSlice < preloadIdsLimitMin
-		&& _idsLimit < ceiling) {
-		_idsLimit = std::min(ceiling, std::max(_idsLimit * 2, preloadIdsLimit));
-		refreshViewer();
-		return;
-	}
 	if (preloadTop && !topLoaded) {
 		preloadAroundItem(topLayout);
 	} else if (preloadBottom && !bottomLoaded) {
 		preloadAroundItem(bottomLayout);
+	} else if (grow) {
+		refreshViewer();
 	}
 }
 
