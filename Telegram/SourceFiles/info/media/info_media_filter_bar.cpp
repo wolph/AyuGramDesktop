@@ -7,6 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "info/media/info_media_filter_bar.h"
 
+#include "base/call_delayed.h"
 #include "info/media/info_media_filter_box.h"
 #include "lang/lang_keys.h"
 #include "ui/layers/generic_box.h"
@@ -145,9 +146,12 @@ rpl::producer<> FilterBar::selectAllRequests() const {
 }
 
 void FilterBar::openBox() {
-	_window->uiShow()->show(Box(FilterBox, _filter, [=](MediaFilter filter) {
-		_filterRequests.fire_copy(filter);
-	}));
+	_window->uiShow()->show(Box(
+		FilterBox,
+		_filter,
+		crl::guard(this, [=](MediaFilter filter) {
+			_filterRequests.fire_copy(filter);
+		})));
 }
 
 void FilterBar::addChip(const QString &text, Fn<void(MediaFilter&)> clear) {
