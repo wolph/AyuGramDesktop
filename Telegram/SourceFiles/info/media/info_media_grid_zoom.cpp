@@ -46,10 +46,13 @@ bool ListZoom::isZoomable() const {
 }
 
 int ListZoom::minVideoGridSize() const {
+	const auto sample = _list->_provider->showSizeOnTiles()
+		? u"00:00 · 000.0 MB"_q
+		: u"00:00"_q;
 	return 2 * st::overviewVideoStatusMargin
 		+ 3 * st::overviewVideoStatusPadding.x()
 		+ st::overviewVideoPlay.width()
-		+ st::normalFont->width(u"00:00"_q);
+		+ st::normalFont->width(sample);
 }
 
 int ListZoom::minGridSizeForStep(int step) const {

@@ -342,6 +342,10 @@ public:
 
 	void maybeClearSensitiveSpoiler() override;
 
+	[[nodiscard]] QString statusTextForTest() const {
+		return _duration;
+	}
+
 protected:
 	float64 dataProgress() const override;
 	bool dataFinished() const override;

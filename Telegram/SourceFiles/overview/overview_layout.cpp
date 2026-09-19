@@ -188,6 +188,15 @@ void PaintSensitiveTag(Painter &p, QRect r) {
 	});
 }
 
+[[nodiscard]] QString VideoStatusText(
+		not_null<DocumentData*> video,
+		bool showSize) {
+	const auto duration = Ui::FormatDurationText(video->duration() / 1000);
+	return showSize
+		? u"%1 · %2"_q.arg(duration, Ui::FormatSizeText(video->size))
+		: duration;
+}
+
 } // namespace
 
 ItemBase::ItemBase(
@@ -611,7 +620,7 @@ Video::Video(
 : RadialProgressItem(delegate, parent)
 , _data(video)
 , _videoCover(LookupVideoCover(video, parent))
-, _duration(Ui::FormatDurationText(_data->duration() / 1000))
+, _duration(VideoStatusText(video, options.showSize))
 , _durationw(st::normalFont->width(_duration))
 , _spoiler((options.spoiler || parent->isMediaSensitive())
 	? std::make_unique<Ui::SpoilerAnimation>([=] {
