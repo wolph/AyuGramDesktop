@@ -1340,6 +1340,8 @@ PRIVATE
     info/media/info_media_common.h
     info/media/info_media_empty_widget.cpp
     info/media/info_media_empty_widget.h
+    info/media/info_media_filter.cpp
+    info/media/info_media_filter.h
     info/media/info_media_grid_zoom.cpp
     info/media/info_media_grid_zoom.h
     info/media/info_media_inner_widget.cpp

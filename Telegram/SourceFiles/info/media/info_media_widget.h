@@ -10,6 +10,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "info/info_content_widget.h"
 #include "storage/storage_shared_media.h"
 #include "data/data_search_controller.h"
+#include "info/media/info_media_filter.h"
 
 namespace tr {
 template <typename ...Tags>
@@ -88,6 +89,12 @@ public:
 	[[nodiscard]] SearchState searchState() {
 		return std::move(_searchState);
 	}
+	void setFilter(MediaFilter filter) {
+		_filter = filter;
+	}
+	[[nodiscard]] MediaFilter filter() const {
+		return _filter;
+	}
 
 private:
 	Memento(
@@ -104,6 +111,7 @@ private:
 	GlobalMsgId _scrollTopItem;
 	int _scrollTopShift = 0;
 	SearchState _searchState;
+	MediaFilter _filter;
 
 };
 
