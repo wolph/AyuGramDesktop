@@ -9,6 +9,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "history/history.h"
 #include "info/media/info_media_inner_widget.h"
+#include "info/media/info_media_buttons.h"
+#include "info/media/info_media_filter.h"
 #include "info/info_controller.h"
 #include "data/data_session.h"
 #include "main/main_session.h"
@@ -23,6 +25,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_saved_sublist.h"
 #include "lang/lang_keys.h"
 #include "window/window_session_controller.h"
+#include "window/window_separate_id.h"
 #include "styles/style_menu_icons.h"
 
 namespace Info::Media {
@@ -166,35 +169,61 @@ void Widget::selectionAction(SelectionAction action) {
 
 void Widget::fillTopBarMenu(const Ui::Menu::MenuCallback &addAction) {
 	const auto type = controller()->section().mediaType();
-	if (type != Type::Photo
-		&& type != Type::Video
-		&& type != Type::PhotoVideo) {
-		return;
+	const auto grid = (type == Type::Photo)
+		|| (type == Type::Video)
+		|| (type == Type::PhotoVideo);
+	if (grid) {
+		if (_inner->canZoomIn()) {
+			addAction(tr::lng_media_zoom_in(tr::now), [=] {
+				_inner->zoomIn();
+			}, &st::menuIconZoomIn);
+		}
+		if (_inner->canZoomOut()) {
+			addAction(tr::lng_media_zoom_out(tr::now), [=] {
+				_inner->zoomOut();
+			}, &st::menuIconZoomOut);
+		}
+		addAction(tr::lng_calendar(tr::now), [=] {
+			controller()->parentController()->showCalendar({
+				.chat = Dialogs::Key(
+					controller()->session().data().history(
+						controller()->key().peer())),
+				.date = QDate::currentDate(),
+				.mediaPhoto = (type != Type::Video),
+				.mediaVideo = (type != Type::Photo),
+				.customJump = [=](FullMsgId id, Fn<void()> close) {
+					_inner->jumpToMessage(id.msg);
+					close();
+				},
+			});
+		}, &st::menuIconSchedule);
 	}
-	if (_inner->canZoomIn()) {
-		addAction(tr::lng_media_zoom_in(tr::now), [=] {
-			_inner->zoomIn();
-		}, &st::menuIconZoomIn);
+	const auto shown = FilterBarShown();
+	addAction(
+		(shown
+			? tr::ayu_MediaFilterBarHide
+			: tr::ayu_MediaFilterBarShow)(tr::now),
+		[=] { SetFilterBarShown(!shown); },
+		&st::menuIconSettings);
+
+	const auto window = controller()->parentController();
+	const auto separated = (window->windowId().type
+		== Window::SeparateType::SharedMedia);
+	if (!separated) {
+		const auto key = controller()->key();
+		const auto sublist = key.sublist();
+		const auto topic = key.topic();
+		const auto peer = sublist ? sublist->sublistPeer().get() : key.peer();
+		const auto id = SeparateId(
+			peer,
+			topic ? topic->rootId() : MsgId(),
+			type);
+		if (id) {
+			addAction(tr::lng_context_new_window(tr::now), [=] {
+				window->showInNewWindow(id);
+			}, &st::menuIconNewWindow);
+		}
 	}
-	if (_inner->canZoomOut()) {
-		addAction(tr::lng_media_zoom_out(tr::now), [=] {
-			_inner->zoomOut();
-		}, &st::menuIconZoomOut);
-	}
-	addAction(tr::lng_calendar(tr::now), [=] {
-		controller()->parentController()->showCalendar({
-			.chat = Dialogs::Key(
-				controller()->session().data().history(
-					controller()->key().peer())),
-			.date = QDate::currentDate(),
-			.mediaPhoto = (type != Type::Video),
-			.mediaVideo = (type != Type::Photo),
-			.customJump = [=](FullMsgId id, Fn<void()> close) {
-				_inner->jumpToMessage(id.msg);
-				close();
-			},
-		});
-	}, &st::menuIconSchedule);
 }
 
 bool Widget::processZoomKey(not_null<QKeyEvent*> e) {
