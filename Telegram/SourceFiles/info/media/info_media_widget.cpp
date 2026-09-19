@@ -7,6 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "info/media/info_media_widget.h"
 
+#include <rpl/flatten_latest.h>
 #include "history/history.h"
 #include "info/media/info_media_inner_widget.h"
 #include "info/media/info_media_buttons.h"
@@ -243,7 +244,10 @@ rpl::producer<QString> Widget::title() {
 	if (controller()->key().peer()->sharedMediaInfo() && isStackBottom()) {
 		return tr::lng_profile_shared_media();
 	}
-	return SharedMediaTitle(controller()->section().mediaType())();
+	return _inner->typeValue(
+	) | rpl::map([](Type type) {
+		return SharedMediaTitle(type)();
+	}) | rpl::flatten_latest();
 }
 
 void Widget::setIsStackBottom(bool isStackBottom) {

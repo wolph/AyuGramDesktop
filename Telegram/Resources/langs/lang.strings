@@ -9044,3 +9044,14 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "ayu_MediaFilterSortDate" = "Newest first";
 "ayu_MediaFilterSortSize" = "Largest first";
 "ayu_MediaFilterSortDuration" = "Longest first";
+"ayu_MediaFilterButton" = "Filter";
+"ayu_MediaFilterChipMin" = "≥ {value}";
+"ayu_MediaFilterChipMax" = "≤ {value}";
+"ayu_MediaFilterScanning" = "Scanning {scanned} of {total}";
+"ayu_MediaFilterScanningUnknown" = "Scanning {scanned}";
+"ayu_MediaFilterCancel" = "Cancel";
+"ayu_MediaFilterRetry" = "Retry";
+"ayu_MediaFilterFailed" = "Scan failed";
+"ayu_MediaFilterSummary#one" = "{count} item · {size}";
+"ayu_MediaFilterSummary#other" = "{count} items · {size}";
+"ayu_MediaFilterSelectAll" = "Select all";

@@ -1342,6 +1342,8 @@ PRIVATE
     info/media/info_media_empty_widget.h
     info/media/info_media_filter.cpp
     info/media/info_media_filter.h
+    info/media/info_media_filter_bar.cpp
+    info/media/info_media_filter_bar.h
     info/media/info_media_filter_box.cpp
     info/media/info_media_filter_box.h
     info/media/info_media_grid_zoom.cpp

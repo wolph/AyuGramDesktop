@@ -124,3 +124,30 @@ ayuServiceTimeBadgeVerticalPadding: 2px;
 ayuServiceTimeBadgeGap: 8px;
 ayuServiceTimeBadgeTrailingInset: 3px;
 ayuServiceTimeBadgeLastLineWidthAdd: 9px;
+
+ayuMediaFilterBarPadding: margins(12px, 8px, 12px, 8px);
+ayuMediaFilterRowSkip: 6px;
+ayuMediaFilterChipSkip: 6px;
+ayuMediaFilterLinkSkip: 10px;
+ayuMediaFilterTypes: SettingsSlider(defaultSettingsSlider) {
+	height: 32px;
+	barSkip: 0px;
+	barTop: 26px;
+	labelTop: 5px;
+	strictSkip: 18px;
+}
+ayuMediaFilterButton: RoundButton(defaultLightButton) {
+	width: -20px;
+	height: 28px;
+	textTop: 5px;
+	style: defaultTextStyle;
+}
+ayuMediaFilterChip: RoundButton(defaultLightButton) {
+	width: -16px;
+	height: 24px;
+	textTop: 3px;
+	style: defaultTextStyle;
+}
+ayuMediaFilterStatus: FlatLabel(defaultFlatLabel) {
+	textFg: windowSubTextFg;
+}

@@ -12,6 +12,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "info/media/info_media_list_widget.h"
 #include "info/media/info_media_buttons.h"
 #include "info/media/info_media_empty_widget.h"
+#include "info/media/info_media_filter_bar.h"
+#include "info/media/info_media_scan.h"
+#include "info/media/info_media_scan_provider.h"
+#include "main/main_session.h"
 #include "info/profile/info_profile_icon.h"
 #include "info/info_controller.h"
 #include "data/data_forum_topic.h"
@@ -35,11 +39,13 @@ InnerWidget::InnerWidget(
 	not_null<Controller*> controller)
 : RpWidget(parent)
 , _controller(controller)
-, _empty(this) {
+, _empty(this)
+, _type(controller->section().mediaType()) {
 	_empty->heightValue(
 	) | rpl::on_next(
 		[this] { refreshHeight(); },
 		_empty->lifetime());
+	setupFilterBar();
 	_list = setupList();
 }
 
@@ -123,7 +129,15 @@ void InnerWidget::createTypeButtons() {
 }
 
 Type InnerWidget::type() const {
-	return _controller->section().mediaType();
+	return _type.current();
+}
+
+rpl::producer<Type> InnerWidget::typeValue() const {
+	return _type.value();
+}
+
+MediaFilter InnerWidget::filter() const {
+	return _filter.current();
 }
 
 void InnerWidget::visibleTopBottomUpdated(
@@ -145,7 +159,21 @@ bool InnerWidget::showInternal(not_null<Memento*> memento) {
 }
 
 object_ptr<ListWidget> InnerWidget::setupList() {
-	auto result = object_ptr<ListWidget>(this, _controller);
+	auto provider = std::unique_ptr<ListProvider>();
+	_scanProvider = nullptr;
+	if (_filter.current().active()) {
+		ensureScan();
+		auto scanned = std::make_unique<ScanProvider>(
+			_controller,
+			_scan,
+			_filter.current());
+		_scanProvider = scanned.get();
+		provider = std::move(scanned);
+	}
+	auto result = object_ptr<ListWidget>(
+		this,
+		_controller,
+		std::move(provider));
 	result->heightValue(
 	) | rpl::on_next(
 		[this] { refreshHeight(); },
@@ -162,19 +190,153 @@ object_ptr<ListWidget> InnerWidget::setupList() {
 		result->lifetime());
 	_selectedLists.fire(result->selectedListValue());
 	_listTops.fire(result->topValue());
-	_empty->setType(_controller->section().mediaType());
+	_empty->setType(type());
 	_controller->mediaSourceQueryValue(
 	) | rpl::on_next([this](const QString &query) {
 		_empty->setSearchQuery(query);
 	}, result->lifetime());
+	if (_scanProvider) {
+		_scanProvider->refreshed(
+		) | rpl::on_next([=] {
+			refreshScanStatus();
+		}, result->lifetime());
+	}
+	refreshScanStatus();
 	return result;
 }
 
+void InnerWidget::setupFilterBar() {
+	_filterBar.create(
+		this,
+		object_ptr<FilterBar>(this, _controller->parentController()));
+	const auto bar = _filterBar->entity();
+	_filterBar->toggleOn(FilterBarShownValue());
+	_filterBar->finishAnimating();
+	_filterBar->heightValue(
+	) | rpl::on_next([this] { refreshHeight(); }, _filterBar->lifetime());
+
+	_type.value(
+	) | rpl::on_next([=](Type type) {
+		bar->setType(type);
+	}, bar->lifetime());
+	_filter.value(
+	) | rpl::on_next([=](const MediaFilter &filter) {
+		bar->setFilter(filter);
+	}, bar->lifetime());
+
+	bar->typeRequests(
+	) | rpl::on_next([=](Type type) {
+		switchType(type);
+	}, bar->lifetime());
+	bar->filterRequests(
+	) | rpl::on_next([=](MediaFilter filter) {
+		applyFilter(filter);
+	}, bar->lifetime());
+	bar->retryRequests(
+	) | rpl::on_next([=] {
+		if (_scan) {
+			_scan->start();
+		}
+	}, bar->lifetime());
+	bar->selectAllRequests(
+	) | rpl::on_next([=] {
+		if (_scanProvider && _list) {
+			_list->selectItems(_scanProvider->selectAllIds());
+		}
+	}, bar->lifetime());
+}
+
+void InnerWidget::ensureScan() {
+	const auto scan = LookupScan(
+		&_controller->session(),
+		ScanKeyFor(_controller));
+	if (_scan != scan) {
+		_scanLifetime.destroy();
+		_scan = scan;
+		_scan->updates(
+		) | rpl::on_next([=] {
+			refreshScanStatus();
+		}, _scanLifetime);
+	}
+	if (_scan->state() == MediaScan::State::Idle
+		|| _scan->state() == MediaScan::State::Failed) {
+		_scan->start();
+	}
+}
+
+void InnerWidget::refreshScanStatus() {
+	if (!_filterBar) {
+		return;
+	}
+	_filterBar->entity()->setStatus({
+		.state = _scan ? _scan->state() : MediaScan::State::Idle,
+		.scanned = _scan ? _scan->scanned() + _scan->skipped() : 0,
+		.total = _scan ? _scan->total() : std::nullopt,
+		.summary = _scanProvider ? _scanProvider->summary() : ScanSummary(),
+	});
+}
+
+void InnerWidget::rebuildList() {
+	_list.destroy();
+	_list = setupList();
+	refreshHeight();
+}
+
+void InnerWidget::applyFilter(MediaFilter filter) {
+	const auto wasActive = _filter.current().active();
+	if (_filter.current() == filter) {
+		return;
+	}
+	_filter = filter;
+	if (filter.active() && wasActive && _scanProvider) {
+		_scanProvider->setFilter(filter);
+		refreshScanStatus();
+		return;
+	}
+	rebuildList();
+	if (!filter.active()
+		&& _scan
+		&& _scan->state() == MediaScan::State::Running) {
+		_scan->cancel();
+	}
+}
+
+std::shared_ptr<Memento> InnerWidget::makeMemento(Type type) const {
+	const auto key = _controller->key();
+	auto result = key.topic()
+		? std::make_shared<Memento>(key.topic(), type)
+		: key.sublist()
+		? std::make_shared<Memento>(key.sublist(), type)
+		: std::make_shared<Memento>(
+			key.peer(),
+			_controller->migratedPeerId(),
+			type);
+	result->setFilter(_filter.current());
+	return result;
+}
+
+void InnerWidget::switchType(Type type) {
+	if (type == this->type()) {
+		return;
+	}
+	const auto memento = makeMemento(type);
+	_controller->setSection(memento.get());
+	_type = type;
+	_scanLifetime.destroy();
+	_scan = nullptr;
+	rebuildList();
+}
+
 void InnerWidget::saveState(not_null<Memento*> memento) {
+	memento->setFilter(_filter.current());
 	_list->saveState(memento);
 }
 
 void InnerWidget::restoreState(not_null<Memento*> memento) {
+	if (memento->filter() != _filter.current()) {
+		_filter = memento->filter();
+		rebuildList();
+	}
 	_list->restoreState(memento);
 }
 
@@ -197,7 +359,12 @@ int InnerWidget::resizeGetHeight(int newWidth) {
 	if (_otherTypes) {
 		_otherTypes->resizeToWidth(newWidth);
 	}
-	_list->resizeToWidth(newWidth);
+	if (_filterBar) {
+		_filterBar->resizeToWidth(newWidth);
+	}
+	if (_list) {
+		_list->resizeToWidth(newWidth);
+	}
 	_empty->resizeToWidth(newWidth);
 	return recountHeight();
 }
@@ -214,6 +381,10 @@ int InnerWidget::recountHeight() {
 	if (_otherTypes) {
 		_otherTypes->moveToLeft(0, top);
 		top += _otherTypes->heightNoMargins() - st::lineWidth;
+	}
+	if (_filterBar) {
+		_filterBar->moveToLeft(0, top);
+		top += _filterBar->heightNoMargins();
 	}
 	auto listHeight = 0;
 	if (_list) {
