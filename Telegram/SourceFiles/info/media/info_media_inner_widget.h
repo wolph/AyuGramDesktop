@@ -107,6 +107,8 @@ private:
 	ScanProvider *_scanProvider = nullptr;
 	rpl::lifetime _scanLifetime;
 
+	int _visibleTop = 0;
+	int _visibleBottom = 0;
 	bool _inResize = false;
 	bool _isStackBottom = false;
 

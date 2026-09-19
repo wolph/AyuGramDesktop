@@ -153,6 +153,8 @@ MediaFilter InnerWidget::filter() const {
 void InnerWidget::visibleTopBottomUpdated(
 		int visibleTop,
 		int visibleBottom) {
+	_visibleTop = visibleTop;
+	_visibleBottom = visibleBottom;
 	setChildVisibleTopBottom(_list, visibleTop, visibleBottom);
 }
 
@@ -289,6 +291,8 @@ void InnerWidget::rebuildList() {
 	_scanProvider = nullptr;
 	_list.destroy();
 	_list = setupList();
+	_list->resizeToWidth(width());
+	setChildVisibleTopBottom(_list, _visibleTop, _visibleBottom);
 	refreshHeight();
 }
 
