@@ -1454,7 +1454,6 @@ void SessionNavigation::showByInitialId(
 				? std::make_shared<Info::Memento>(topic, type)
 				: std::make_shared<Info::Memento>(id.thread->peer(), type)),
 			instant);
-		parent->widget()->setMaximumWidth(st::maxWidthSharedMediaWindow);
 		break;
 	}
 	case SeparateType::SavedSublist:
