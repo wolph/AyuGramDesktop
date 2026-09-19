@@ -41,6 +41,7 @@ namespace {
 constexpr auto kPreloadedScreensCount = 4;
 constexpr auto kPreloadedScreensCountFull
 	= kPreloadedScreensCount + 1 + kPreloadedScreensCount;
+constexpr auto kHiddenGrowCeiling = 8;
 
 } // namespace
 
@@ -258,6 +259,16 @@ void Provider::checkPreload(
 		}
 	};
 
+	const auto visibleInSlice = int(_slice.size()) - _hiddenInSlice;
+	const auto fullyLoaded = topLoaded && bottomLoaded;
+	const auto ceiling = kHiddenGrowCeiling * preloadIdsLimit;
+	if (!fullyLoaded
+		&& visibleInSlice < preloadIdsLimitMin
+		&& _idsLimit < ceiling) {
+		_idsLimit = std::min(ceiling, std::max(_idsLimit * 2, preloadIdsLimit));
+		refreshViewer();
+		return;
+	}
 	if (preloadTop && !topLoaded) {
 		preloadAroundItem(topLayout);
 	} else if (preloadBottom && !bottomLoaded) {
@@ -296,6 +307,7 @@ std::vector<ListSection> Provider::fillSections(
 
 	auto result = std::vector<ListSection>();
 	auto section = ListSection(_type, sectionDelegate());
+	auto hidden = 0;
 	auto count = _slice.size();
 	for (auto i = count; i != 0;) {
 		auto universalId = GetUniversalId(_slice[--i]);
@@ -306,8 +318,11 @@ std::vector<ListSection> Provider::fillSections(
 				section = ListSection(_type, sectionDelegate());
 				section.addItem(layout);
 			}
+		} else {
+			++hidden;
 		}
 	}
+	_hiddenInSlice = hidden;
 	if (!section.empty()) {
 		section.finishSection();
 		result.push_back(std::move(section));
