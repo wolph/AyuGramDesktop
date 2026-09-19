@@ -9,6 +9,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "apiwrap.h"
 #include "info/media/info_media_widget.h"
+#include "info/media/info_media_layout_factory.h"
 #include "info/media/info_media_list_section.h"
 #include "info/info_controller.h"
 #include "layout/layout_selection.h"
@@ -19,20 +20,14 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/history_item.h"
 #include "history/history_item_helpers.h"
 #include "data/data_session.h"
-#include "data/data_chat.h"
-#include "data/data_channel.h"
-#include "data/data_forum_topic.h"
-#include "data/data_user.h"
-#include "data/data_peer_values.h"
 #include "data/data_document.h"
+#include "data/data_forum_topic.h"
 #include "data/data_saved_sublist.h"
 #include "storage/storage_facade.h"
 #include "storage/storage_shared_media.h"
-#include "styles/style_overview.h"
 
 // AyuGram includes
 #include "ayu/ayu_settings.h"
-#include "ayu/utils/telegram_helpers.h"
 
 
 namespace Info::Media {
@@ -85,52 +80,11 @@ Type Provider::type() {
 }
 
 bool Provider::hasSelectRestriction() {
-	if (_peer->session().frozen()) {
-		return true;
-	} else if (_peer->allowsForwarding()) {
-		return false;
-	} else if (const auto chat = _peer->asChat()) {
-		return !chat->canDeleteMessages();
-	} else if (const auto channel = _peer->asChannel()) {
-		return !channel->canDeleteMessages();
-	}
-	return true;
+	return PeerHasSelectRestriction(_peer);
 }
 
 rpl::producer<bool> Provider::hasSelectRestrictionChanges() {
-	if (const auto user = _peer->asUser()) {
-		return rpl::combine(
-			Data::PeerFlagValue(user, UserDataFlag::NoForwardsMyEnabled),
-			Data::PeerFlagValue(user, UserDataFlag::NoForwardsPeerEnabled)
-		) | rpl::map([=] {
-			return hasSelectRestriction();
-		}) | rpl::distinct_until_changed() | rpl::skip(1);
-	}
-	const auto chat = _peer->asChat();
-	const auto channel = _peer->asChannel();
-	auto noForwards = chat
-		? Data::PeerFlagValue(chat, ChatDataFlag::NoForwards)
-		: Data::PeerFlagValue(
-			channel,
-			ChannelDataFlag::NoForwards
-		) | rpl::type_erased;
-
-	auto rights = chat
-		? chat->adminRightsValue()
-		: channel->adminRightsValue();
-	auto canDelete = std::move(
-		rights
-	) | rpl::map([=] {
-		return chat
-			? chat->canDeleteMessages()
-			: channel->canDeleteMessages();
-	});
-	return rpl::combine(
-		std::move(noForwards),
-		std::move(canDelete)
-	) | rpl::map([=] {
-		return hasSelectRestriction();
-	}) | rpl::distinct_until_changed() | rpl::skip(1);
+	return PeerSelectRestrictionChanges(_peer);
 }
 
 bool Provider::sectionHasFloatingHeader() {
@@ -499,89 +453,7 @@ std::unique_ptr<BaseLayout> Provider::createLayout(
 		Type type) {
 	const auto item = _controller->session().data().message(
 		computeFullId(universalId));
-	if (!item) {
-		return nullptr;
-	}
-
-	if (isMessageHidden(item)) {
-		return nullptr;
-	}
-
-	const auto getPhoto = [&]() -> PhotoData* {
-		if (const auto media = item->media()) {
-			return media->photo();
-		}
-		return nullptr;
-	};
-	const auto getFile = [&]() -> DocumentData* {
-		if (const auto media = item->media()) {
-			return media->document();
-		}
-		return nullptr;
-	};
-
-	const auto &songSt = st::overviewFileLayout;
-	using namespace Overview::Layout;
-	const auto options = [&] {
-		const auto media = item->media();
-		return MediaOptions{ .spoiler = media && media->hasSpoiler() };
-	};
-	switch (type) {
-	case Type::Photo:
-		if (const auto photo = getPhoto()) {
-			return std::make_unique<Photo>(
-				delegate,
-				item,
-				photo,
-				options());
-		}
-		return nullptr;
-	case Type::GIF:
-		if (const auto file = getFile()) {
-			return std::make_unique<Gif>(delegate, item, file);
-		}
-		return nullptr;
-	case Type::Video:
-		if (const auto file = getFile()) {
-			return std::make_unique<Video>(delegate, item, file, options());
-		}
-		return nullptr;
-	case Type::PhotoVideo:
-		if (const auto photo = getPhoto()) {
-			return std::make_unique<Photo>(delegate, item, photo, options());
-		} else if (const auto file = getFile()) {
-			return std::make_unique<Video>(delegate, item, file, options());
-		}
-		return nullptr;
-	case Type::File:
-		if (const auto file = getFile()) {
-			return std::make_unique<Document>(
-				delegate,
-				item,
-				DocumentFields{ .document = file },
-				songSt);
-		}
-		return nullptr;
-	case Type::MusicFile:
-		if (const auto file = getFile()) {
-			return std::make_unique<Document>(
-				delegate,
-				item,
-				DocumentFields{ .document = file },
-				songSt);
-		}
-		return nullptr;
-	case Type::RoundVoiceFile:
-		if (const auto file = getFile()) {
-			return std::make_unique<Voice>(delegate, item, file, songSt);
-		}
-		return nullptr;
-	case Type::Link:
-		return std::make_unique<Link>(delegate, item, item->media());
-	case Type::RoundFile:
-		return nullptr;
-	}
-	Unexpected("Type in ListWidget::createLayout()");
+	return item ? CreateMediaLayout(item, delegate, type, false) : nullptr;
 }
 
 ListItemSelectionData Provider::computeSelectionData(

@@ -1346,6 +1346,8 @@ PRIVATE
     info/media/info_media_grid_zoom.h
     info/media/info_media_inner_widget.cpp
     info/media/info_media_inner_widget.h
+    info/media/info_media_layout_factory.cpp
+    info/media/info_media_layout_factory.h
     info/media/info_media_list_section.cpp
     info/media/info_media_list_section.h
     info/media/info_media_list_widget.cpp

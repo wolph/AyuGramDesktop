@@ -202,6 +202,7 @@ struct MediaOptions {
 	bool storyShowPinned = false;
 	bool storyHidden = false;
 	bool storyShowHidden = false;
+	bool showSize = false;
 };
 
 class Photo final : public ItemBase {
