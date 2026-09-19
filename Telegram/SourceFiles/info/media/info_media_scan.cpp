@@ -15,6 +15,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_photo.h"
 #include "data/data_saved_sublist.h"
 #include "data/data_session.h"
+#include "data/data_types.h"
 #include "history/history.h"
 #include "history/history_item.h"
 #include "info/info_controller.h"
@@ -128,15 +129,22 @@ void MediaScan::applyPage(
 	} else if (_migratedPass && _total && offsetId == kTopOffsetId) {
 		_total = *_total + parsed.fullCount;
 	}
-	const auto count = int(parsed.messageIds.size());
+	auto received = 0;
 	auto smallest = offsetId;
+	result.match([](const MTPDmessages_messagesNotModified &) {
+	}, [&](const auto &data) {
+		for (const auto &message : data.vmessages().v) {
+			++received;
+			smallest = std::min(smallest, IdFromMessage(message));
+		}
+	});
 	for (const auto id : parsed.messageIds) {
-		if (const auto item = _session->data().message(FullMsgId(peer->id, id))) {
+		const auto item = _session->data().message(FullMsgId(peer->id, id));
+		if (item) {
 			addEntry(item);
 		}
-		smallest = std::min(smallest, id);
 	}
-	if (count > 0) {
+	if (!parsed.messageIds.empty()) {
 		_session->storage().add(Storage::SharedMediaAddSlice(
 			peer->id,
 			currentTopicRootId(),
@@ -147,7 +155,7 @@ void MediaScan::applyPage(
 			parsed.fullCount));
 	}
 	_updates.fire({});
-	if (count < kPageLimit) {
+	if (received < kPageLimit || smallest >= offsetId) {
 		finishPass();
 	} else {
 		requestPage(smallest);
