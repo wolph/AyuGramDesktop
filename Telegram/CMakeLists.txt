@@ -1356,6 +1356,8 @@ PRIVATE
     info/media/info_media_provider.h
     info/media/info_media_scan.cpp
     info/media/info_media_scan.h
+    info/media/info_media_scan_provider.cpp
+    info/media/info_media_scan_provider.h
     info/media/info_media_widget.cpp
     info/media/info_media_widget.h
     info/members/info_members_widget.cpp

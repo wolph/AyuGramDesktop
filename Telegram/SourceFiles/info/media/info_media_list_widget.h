@@ -62,12 +62,17 @@ class ListWidget final
 public:
 	ListWidget(
 		QWidget *parent,
-		not_null<AbstractController*> controller);
+		not_null<AbstractController*> controller,
+		std::unique_ptr<ListProvider> provider = nullptr);
 	~ListWidget();
 
 	Main::Session &session() const;
 
 	void restart();
+	[[nodiscard]] not_null<ListProvider*> provider() const {
+		return _provider.get();
+	}
+	void selectItems(const MessageIdsList &ids);
 
 	rpl::producer<int> scrollToRequests() const;
 	rpl::producer<SelectedItems> selectedListValue() const;

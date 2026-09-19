@@ -160,10 +160,11 @@ ListWidget::DateBadge::DateBadge(
 
 ListWidget::ListWidget(
 	QWidget *parent,
-	not_null<AbstractController*> controller)
+	not_null<AbstractController*> controller,
+	std::unique_ptr<ListProvider> provider)
 : RpWidget(parent)
 , _controller(controller)
-, _provider(MakeProvider(_controller))
+, _provider(provider ? std::move(provider) : MakeProvider(_controller))
 , _rowsScrollCache([=] { update(); })
 , _dateBadge(std::make_unique<DateBadge>(
 	_provider->type(),
@@ -381,6 +382,25 @@ void ListWidget::selectionAction(SelectionAction action) {
 		return;
 	case SelectionAction::ToggleStoryPin: toggleStoryPinSelected(); return;
 	}
+}
+
+void ListWidget::selectItems(const MessageIdsList &ids) {
+	if (hasSelectedText()) {
+		clearSelected();
+	}
+	for (const auto &id : ids) {
+		const auto item = session().data().message(id);
+		if (!item) {
+			continue;
+		}
+		ChangeItemSelection(
+			_selected,
+			item,
+			_provider->computeSelectionData(item, FullSelection),
+			_selectedLimit);
+	}
+	pushSelectedItems();
+	update();
 }
 
 void ListWidget::setReorderDescriptor(ReorderDescriptor descriptor) {
