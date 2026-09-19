@@ -21,6 +21,7 @@ namespace Info::Media {
 
 struct ScanSummary {
 	int count = 0;
+	int shown = 0;
 	int64 bytes = 0;
 
 	friend inline bool operator==(
@@ -132,6 +133,7 @@ private:
 	std::unordered_map<UniversalMsgId, CachedItem> _layouts;
 	rpl::event_stream<not_null<BaseLayout*>> _layoutRemoved;
 	rpl::event_stream<> _refreshed;
+	crl::time _lastRebuild = 0;
 	base::Timer _rebuildTimer;
 
 	rpl::lifetime _lifetime;

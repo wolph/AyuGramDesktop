@@ -132,6 +132,12 @@ void MediaScan::applyPage(
 	}
 	auto received = 0;
 	auto smallest = offsetId;
+	// The page is counted from the raw messages, while the entries and the
+	// storage slice use the parsed ids. Api::ParseSearchResult drops every
+	// message without a shared media type, such as view-once media, so a
+	// page can parse to fewer ids than the server sent. Paging on the parsed
+	// count would end the scan early, so the next offset comes from the
+	// smallest raw id instead.
 	result.match([](const MTPDmessages_messagesNotModified &) {
 	}, [&](const auto &data) {
 		for (const auto &message : data.vmessages().v) {

@@ -9054,4 +9054,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "ayu_MediaFilterFailed" = "Scan failed";
 "ayu_MediaFilterSummary#one" = "{count} item · {size}";
 "ayu_MediaFilterSummary#other" = "{count} items · {size}";
+"ayu_MediaFilterShownFirst#one" = "showing the first {count}";
+"ayu_MediaFilterShownFirst#other" = "showing the first {count}";
 "ayu_MediaFilterSelectAll" = "Select all";

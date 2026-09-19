@@ -184,20 +184,22 @@ void Widget::fillTopBarMenu(const Ui::Menu::MenuCallback &addAction) {
 				_inner->zoomOut();
 			}, &st::menuIconZoomOut);
 		}
-		addAction(tr::lng_calendar(tr::now), [=] {
-			controller()->parentController()->showCalendar({
-				.chat = Dialogs::Key(
-					controller()->session().data().history(
-						controller()->key().peer())),
-				.date = QDate::currentDate(),
-				.mediaPhoto = (type != Type::Video),
-				.mediaVideo = (type != Type::Photo),
-				.customJump = [=](FullMsgId id, Fn<void()> close) {
-					_inner->jumpToMessage(id.msg);
-					close();
-				},
-			});
-		}, &st::menuIconSchedule);
+		if (!_inner->filter().active()) {
+			addAction(tr::lng_calendar(tr::now), [=] {
+				controller()->parentController()->showCalendar({
+					.chat = Dialogs::Key(
+						controller()->session().data().history(
+							controller()->key().peer())),
+					.date = QDate::currentDate(),
+					.mediaPhoto = (type != Type::Video),
+					.mediaVideo = (type != Type::Photo),
+					.customJump = [=](FullMsgId id, Fn<void()> close) {
+						_inner->jumpToMessage(id.msg);
+						close();
+					},
+				});
+			}, &st::menuIconSchedule);
+		}
 	}
 	const auto shown = FilterBarShown();
 	addAction(

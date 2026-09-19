@@ -47,6 +47,16 @@ InnerWidget::InnerWidget(
 		_empty->lifetime());
 	setupFilterBar();
 	_list = setupList();
+	_controller->mediaSourceQueryValue(
+	) | rpl::on_next([=](const QString &query) {
+		const auto searching = !query.isEmpty();
+		_filterBar->entity()->setFilterEnabled(!searching);
+		if (searching && _filter.current().active()) {
+			crl::on_main(this, [=] {
+				applyFilter(MediaFilter());
+			});
+		}
+	}, lifetime());
 }
 
 // Allows showing additional shared media links and tabs.
@@ -160,7 +170,6 @@ bool InnerWidget::showInternal(not_null<Memento*> memento) {
 
 object_ptr<ListWidget> InnerWidget::setupList() {
 	auto provider = std::unique_ptr<ListProvider>();
-	_scanProvider = nullptr;
 	if (_filter.current().active()) {
 		ensureScan();
 		auto scanned = std::make_unique<ScanProvider>(
@@ -277,6 +286,7 @@ void InnerWidget::refreshScanStatus() {
 }
 
 void InnerWidget::rebuildList() {
+	_scanProvider = nullptr;
 	_list.destroy();
 	_list = setupList();
 	refreshHeight();

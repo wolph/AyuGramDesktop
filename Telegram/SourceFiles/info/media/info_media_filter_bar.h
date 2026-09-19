@@ -46,6 +46,7 @@ public:
 	void setType(Type type);
 	void setFilter(const MediaFilter &filter);
 	void setStatus(ScanStatus status);
+	void setFilterEnabled(bool enabled);
 
 	[[nodiscard]] rpl::producer<Type> typeRequests() const;
 	[[nodiscard]] rpl::producer<MediaFilter> filterRequests() const;

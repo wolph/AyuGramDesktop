@@ -385,6 +385,9 @@ void ListWidget::selectionAction(SelectionAction action) {
 }
 
 void ListWidget::selectItems(const MessageIdsList &ids) {
+	if (_provider->hasSelectRestriction()) {
+		return;
+	}
 	if (hasSelectedText()) {
 		clearSelected();
 	}

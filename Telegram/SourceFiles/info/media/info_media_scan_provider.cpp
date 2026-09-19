@@ -26,6 +26,7 @@ namespace Info::Media {
 namespace {
 
 constexpr auto kScanRebuildDelay = crl::time(300);
+constexpr auto kMaxShownEntries = 3000;
 
 } // namespace
 
@@ -54,7 +55,12 @@ ScanProvider::ScanProvider(
 
 	_scan->updates(
 	) | rpl::on_next([=] {
-		_rebuildTimer.callOnce(kScanRebuildDelay);
+		const auto elapsed = crl::now() - _lastRebuild;
+		if (elapsed >= kScanRebuildDelay) {
+			rebuild();
+		} else if (!_rebuildTimer.isActive()) {
+			_rebuildTimer.callOnce(kScanRebuildDelay - elapsed);
+		}
 	}, _lifetime);
 
 	rebuild();
@@ -107,6 +113,7 @@ void ScanProvider::rebuild() {
 		});
 		break;
 	}
+	summary.shown = std::min(int(_filtered.size()), kMaxShownEntries);
 	_positions.clear();
 	_positions.reserve(_filtered.size());
 	for (auto i = 0; i != int(_filtered.size()); ++i) {
@@ -114,6 +121,7 @@ void ScanProvider::rebuild() {
 	}
 	_summary = summary;
 	_refreshed.fire({});
+	_lastRebuild = crl::now();
 }
 
 MessageIdsList ScanProvider::selectAllIds() const {
@@ -211,8 +219,8 @@ std::vector<ListSection> ScanProvider::fillSections(
 
 	auto result = std::vector<ListSection>();
 	auto section = ListSection(_type, sectionDelegate());
-	for (const auto &entry : _filtered) {
-		if (const auto layout = getLayout(entry, delegate)) {
+	for (auto i = 0; i != _summary.shown; ++i) {
+		if (const auto layout = getLayout(_filtered[i], delegate)) {
 			if (!section.addItem(layout)) {
 				section.finishSection();
 				result.push_back(std::move(section));

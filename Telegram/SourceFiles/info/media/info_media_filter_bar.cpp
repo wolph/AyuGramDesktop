@@ -129,6 +129,10 @@ void FilterBar::setStatus(ScanStatus status) {
 	resizeToWidth(width());
 }
 
+void FilterBar::setFilterEnabled(bool enabled) {
+	_filterButton->setDisabled(!enabled);
+}
+
 rpl::producer<Type> FilterBar::typeRequests() const {
 	return _typeRequests.events();
 }
@@ -222,13 +226,22 @@ void FilterBar::refreshStatus() {
 					tr::now,
 					lt_scanned,
 					QString::number(_scanStatus.scanned));
-		case State::Done:
-			return tr::ayu_MediaFilterSummary(
+		case State::Done: {
+			auto summary = tr::ayu_MediaFilterSummary(
 				tr::now,
 				lt_count,
 				_scanStatus.summary.count,
 				lt_size,
 				Ui::FormatSizeText(_scanStatus.summary.bytes));
+			if (_scanStatus.summary.shown < _scanStatus.summary.count) {
+				summary += u" · "_q
+					+ tr::ayu_MediaFilterShownFirst(
+						tr::now,
+						lt_count,
+						_scanStatus.summary.shown);
+			}
+			return summary;
+		}
 		case State::Failed:
 			return tr::ayu_MediaFilterFailed(tr::now);
 		}
