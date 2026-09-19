@@ -47,7 +47,7 @@ bool ListZoom::isZoomable() const {
 
 int ListZoom::minVideoGridSize() const {
 	const auto sample = _list->_provider->showSizeOnTiles()
-		? u"00:00 · 000.0 MB"_q
+		? u"0:00:00 · 0000.0 MB"_q
 		: u"00:00"_q;
 	return 2 * st::overviewVideoStatusMargin
 		+ 3 * st::overviewVideoStatusPadding.x()
