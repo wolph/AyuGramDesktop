@@ -60,7 +60,9 @@ private:
 	void openBox();
 	void refreshChips();
 	void refreshStatus();
-	void addChip(const QString &text, Fn<void(MediaFilter&)> clear);
+	void addChip(
+		rpl::producer<QString> text,
+		Fn<void(MediaFilter&)> clear);
 	[[nodiscard]] int layoutChips(int left, int top, int width);
 
 	const not_null<Window::SessionController*> _window;

@@ -7,7 +7,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "info/media/info_media_filter_bar.h"
 
-#include "base/call_delayed.h"
 #include "info/media/info_media_filter_box.h"
 #include "lang/lang_keys.h"
 #include "ui/layers/generic_box.h"
@@ -46,10 +45,6 @@ constexpr auto kSegmentGifs = 3;
 	Unexpected("Segment in Info::Media::TypeForSegment.");
 }
 
-[[nodiscard]] QString ChipText(const QString &text) {
-	return text + u" ×"_q;
-}
-
 } // namespace
 
 FilterBar::FilterBar(
@@ -85,6 +80,19 @@ FilterBar::FilterBar(
 		if (type != _type) {
 			_typeRequests.fire_copy(type);
 		}
+	}, lifetime());
+
+	tr::ayu_MediaFilterCancel(
+	) | rpl::on_next([=](const QString &text) {
+		_cancel->setText(text);
+	}, lifetime());
+	tr::ayu_MediaFilterRetry(
+	) | rpl::on_next([=](const QString &text) {
+		_retry->setText(text);
+	}, lifetime());
+	tr::ayu_MediaFilterSelectAll(
+	) | rpl::on_next([=](const QString &text) {
+		_selectAll->setText(text);
 	}, lifetime());
 
 	_filterButton->setClickedCallback([=] { openBox(); });
@@ -158,10 +166,14 @@ void FilterBar::openBox() {
 		})));
 }
 
-void FilterBar::addChip(const QString &text, Fn<void(MediaFilter&)> clear) {
+void FilterBar::addChip(
+		rpl::producer<QString> text,
+		Fn<void(MediaFilter&)> clear) {
 	auto chip = base::make_unique_q<Ui::RoundButton>(
 		this,
-		rpl::single(ChipText(text)),
+		std::move(text) | rpl::map([](const QString &value) {
+			return value + u" ×"_q;
+		}),
 		st::ayuMediaFilterChip);
 	chip->setTextTransform(Ui::RoundButtonTextTransform::NoTransform);
 	chip->setClickedCallback([=] {
@@ -177,31 +189,39 @@ void FilterBar::refreshChips() {
 	_chips.clear();
 	if (const auto value = _filter.minSize) {
 		addChip(
-			tr::ayu_MediaFilterChipMin(tr::now, lt_value, Ui::FormatSizeText(*value)),
+			tr::ayu_MediaFilterChipMin(
+				lt_value,
+				rpl::single(Ui::FormatSizeText(*value))),
 			[](MediaFilter &filter) { filter.minSize = std::nullopt; });
 	}
 	if (const auto value = _filter.maxSize) {
 		addChip(
-			tr::ayu_MediaFilterChipMax(tr::now, lt_value, Ui::FormatSizeText(*value)),
+			tr::ayu_MediaFilterChipMax(
+				lt_value,
+				rpl::single(Ui::FormatSizeText(*value))),
 			[](MediaFilter &filter) { filter.maxSize = std::nullopt; });
 	}
 	if (const auto value = _filter.minDuration) {
 		addChip(
-			tr::ayu_MediaFilterChipMin(tr::now, lt_value, FormatFilterDuration(*value)),
+			tr::ayu_MediaFilterChipMin(
+				lt_value,
+				rpl::single(FormatFilterDuration(*value))),
 			[](MediaFilter &filter) { filter.minDuration = std::nullopt; });
 	}
 	if (const auto value = _filter.maxDuration) {
 		addChip(
-			tr::ayu_MediaFilterChipMax(tr::now, lt_value, FormatFilterDuration(*value)),
+			tr::ayu_MediaFilterChipMax(
+				lt_value,
+				rpl::single(FormatFilterDuration(*value))),
 			[](MediaFilter &filter) { filter.maxDuration = std::nullopt; });
 	}
 	if (_filter.sort == FilterSort::Size) {
 		addChip(
-			tr::ayu_MediaFilterSortSize(tr::now),
+			tr::ayu_MediaFilterSortSize(),
 			[](MediaFilter &filter) { filter.sort = FilterSort::Date; });
 	} else if (_filter.sort == FilterSort::Duration) {
 		addChip(
-			tr::ayu_MediaFilterSortDuration(tr::now),
+			tr::ayu_MediaFilterSortDuration(),
 			[](MediaFilter &filter) { filter.sort = FilterSort::Date; });
 	}
 }
