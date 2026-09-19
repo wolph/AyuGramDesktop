@@ -27,7 +27,6 @@ namespace Info::Media {
 namespace {
 
 constexpr auto kTopOffsetId = MsgId(0x3FFFFFFF);
-constexpr auto kPageLimit = 100;
 
 using ScanRegistry = std::map<ScanKey, std::unique_ptr<MediaScan>>;
 
@@ -158,7 +157,10 @@ void MediaScan::applyPage(
 			parsed.fullCount));
 	}
 	_updates.fire({});
-	if (received < kPageLimit || smallest >= offsetId) {
+	if (_state != State::Running) {
+		return;
+	}
+	if (smallest >= offsetId) {
 		finishPass();
 	} else {
 		requestPage(smallest);
