@@ -292,8 +292,9 @@ void InnerWidget::rebuildList() {
 	_list.destroy();
 	_list = setupList();
 	_list->resizeToWidth(width());
-	setChildVisibleTopBottom(_list, _visibleTop, _visibleBottom);
+	_list->show();
 	refreshHeight();
+	setChildVisibleTopBottom(_list, _visibleTop, _visibleBottom);
 }
 
 void InnerWidget::applyFilter(MediaFilter filter) {
