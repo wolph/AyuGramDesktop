@@ -29,6 +29,11 @@ struct ScanSummary {
 		const ScanSummary &) = default;
 };
 
+[[nodiscard]] std::vector<ScanEntry> FilterEntries(
+	const std::vector<ScanEntry> &entries,
+	const MediaFilter &filter,
+	Type type);
+
 class ScanProvider final
 	: public ListProvider
 	, private ListSectionDelegate {

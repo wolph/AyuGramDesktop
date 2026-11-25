@@ -28,7 +28,53 @@ namespace {
 constexpr auto kScanRebuildDelay = crl::time(300);
 constexpr auto kMaxShownEntries = 3000;
 
+void SortEntries(std::vector<ScanEntry> &entries, FilterSort sort) {
+	const auto byId = [](const ScanEntry &a, const ScanEntry &b) {
+		return a.universalId > b.universalId;
+	};
+	switch (sort) {
+	case FilterSort::Date:
+		ranges::sort(entries, byId);
+		break;
+	case FilterSort::Size:
+		ranges::stable_sort(entries, [&](
+				const ScanEntry &a,
+				const ScanEntry &b) {
+			return (a.size != b.size) ? (a.size > b.size) : byId(a, b);
+		});
+		break;
+	case FilterSort::Duration:
+		ranges::stable_sort(entries, [&](
+				const ScanEntry &a,
+				const ScanEntry &b) {
+			return (a.duration != b.duration)
+				? (a.duration > b.duration)
+				: byId(a, b);
+		});
+		break;
+	}
+}
+
 } // namespace
+
+std::vector<ScanEntry> FilterEntries(
+		const std::vector<ScanEntry> &entries,
+		const MediaFilter &filter,
+		Type type) {
+	auto effective = filter;
+	if (type == Type::Photo) {
+		effective.minDuration = std::nullopt;
+		effective.maxDuration = std::nullopt;
+	}
+	auto result = std::vector<ScanEntry>();
+	for (const auto &entry : entries) {
+		if (effective.matches(entry.size, entry.duration)) {
+			result.push_back(entry);
+		}
+	}
+	SortEntries(result, effective.sort);
+	return result;
+}
 
 ScanProvider::ScanProvider(
 	not_null<AbstractController*> controller,
@@ -80,38 +126,10 @@ void ScanProvider::setFilter(MediaFilter filter) {
 }
 
 void ScanProvider::rebuild() {
-	_filtered.clear();
-	auto summary = ScanSummary();
-	for (const auto &entry : _scan->entries()) {
-		if (_filter.matches(entry.size, entry.duration)) {
-			_filtered.push_back(entry);
-			++summary.count;
-			summary.bytes += entry.size;
-		}
-	}
-	const auto byId = [](const ScanEntry &a, const ScanEntry &b) {
-		return a.universalId > b.universalId;
-	};
-	switch (_filter.sort) {
-	case FilterSort::Date:
-		ranges::sort(_filtered, byId);
-		break;
-	case FilterSort::Size:
-		ranges::stable_sort(_filtered, [&](
-				const ScanEntry &a,
-				const ScanEntry &b) {
-			return (a.size != b.size) ? (a.size > b.size) : byId(a, b);
-		});
-		break;
-	case FilterSort::Duration:
-		ranges::stable_sort(_filtered, [&](
-				const ScanEntry &a,
-				const ScanEntry &b) {
-			return (a.duration != b.duration)
-				? (a.duration > b.duration)
-				: byId(a, b);
-		});
-		break;
+	_filtered = FilterEntries(_scan->entries(), _filter, _type);
+	auto summary = ScanSummary{ .count = int(_filtered.size()) };
+	for (const auto &entry : _filtered) {
+		summary.bytes += entry.size;
 	}
 	summary.shown = std::min(int(_filtered.size()), kMaxShownEntries);
 	_positions.clear();
