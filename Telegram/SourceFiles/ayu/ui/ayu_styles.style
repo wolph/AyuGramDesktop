@@ -151,3 +151,14 @@ ayuMediaFilterChip: RoundButton(defaultLightButton) {
 ayuMediaFilterStatus: FlatLabel(defaultFlatLabel) {
 	textFg: windowSubTextFg;
 }
+ayuMediaFilterRangeSlider: MediaSlider(defaultContinuousSlider) {
+	seekSize: size(15px, 15px);
+}
+ayuMediaFilterRangeTick: 3px;
+ayuMediaFilterRangeMargin: margins(0px, 6px, 0px, 14px);
+ayuMediaFilterRangeTitle: FlatLabel(defaultFlatLabel) {
+	textFg: windowFg;
+}
+ayuMediaFilterRangeValue: FlatLabel(defaultFlatLabel) {
+	textFg: windowSubTextFg;
+}
