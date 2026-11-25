@@ -776,12 +776,16 @@ bool PeerData::canExportChatHistory() const {
 			return false;
 		}
 	}
-	for (const auto &block : _owner->history(id)->blocks) {
+	const auto history = _owner->history(id);
+	for (const auto &block : history->blocks) {
 		for (const auto &message : block->messages) {
 			if (!message->data()->isService()) {
 				return true;
 			}
 		}
+	}
+	if (!history->loadedAtTop()) {
+		return true;
 	}
 	if (const auto from = migrateFrom()) {
 		return from->canExportChatHistory();
