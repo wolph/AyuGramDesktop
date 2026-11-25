@@ -9037,10 +9037,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "ayu_MediaFilterBarShow" = "Show filter bar";
 "ayu_MediaFilterBarHide" = "Hide filter bar";
 "ayu_MediaFilterTitle" = "Filter media";
-"ayu_MediaFilterSizeMin" = "Min size, MB";
-"ayu_MediaFilterSizeMax" = "Max size, MB";
-"ayu_MediaFilterDurationMin" = "Min duration, m:ss";
-"ayu_MediaFilterDurationMax" = "Max duration, m:ss";
 "ayu_MediaFilterSortDate" = "Newest first";
 "ayu_MediaFilterSortSize" = "Largest first";
 "ayu_MediaFilterSortDuration" = "Longest first";
@@ -9054,6 +9050,11 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "ayu_MediaFilterFailed" = "Scan failed";
 "ayu_MediaFilterSummary#one" = "{count} item · {size}";
 "ayu_MediaFilterSummary#other" = "{count} items · {size}";
+"ayu_MediaFilterSizeTitle" = "Size";
+"ayu_MediaFilterDurationTitle" = "Duration";
+"ayu_MediaFilterAnySize" = "any size";
+"ayu_MediaFilterAnyDuration" = "any duration";
+"ayu_MediaFilterRange" = "{from} – {till}";
 "ayu_MediaFilterShownFirst#one" = "showing the first {count}";
 "ayu_MediaFilterShownFirst#other" = "showing the first {count}";
 "ayu_MediaFilterSelectAll" = "Select all";
