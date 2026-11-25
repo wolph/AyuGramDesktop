@@ -71,8 +71,7 @@ private:
 	void processDocument(uint64 id);
 	void processPhoto(uint64 id);
 	void savePhoto(uint64 id);
-	void startDocumentSave(uint64 id);
-	void waitForForeignLoader(uint64 id);
+	void startDocumentLoad(uint64 id);
 	void copyLocal(uint64 id, const Core::FileLocation &source);
 	void finishFile(uint64 id);
 	void succeed(uint64 id);
@@ -98,6 +97,11 @@ private:
 [[nodiscard]] not_null<BulkDownload*> LookupBulkDownload(
 	not_null<Main::Session*> session,
 	const BulkDownloadKey &key);
+
+[[nodiscard]] QString BulkExtension(
+	const QString &fileName,
+	const QString &mime);
+[[nodiscard]] bool BulkFolderWritable(const QString &folder);
 
 [[nodiscard]] QString BulkFileName(
 	TimeId date,

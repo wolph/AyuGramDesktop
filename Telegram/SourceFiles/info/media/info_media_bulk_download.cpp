@@ -20,7 +20,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_session.h"
 #include "history/history_item.h"
 #include "main/main_session.h"
-#include "storage/storage_account.h"
+#include "storage/file_download_mtproto.h"
+#include "ui/image/image.h"
+
+#include <QtCore/QTemporaryFile>
 
 #include <atomic>
 
@@ -29,6 +32,7 @@ namespace {
 
 constexpr auto kMaxFileNameLength = 150;
 constexpr auto kMaxNameAttempts = 1000;
+constexpr auto kMaxExtensionLength = 16;
 constexpr auto kMaxInFlight = 2;
 constexpr auto kMessageFetchAttempts = 2;
 const auto kPartSuffix = u".part"_q;
@@ -94,17 +98,13 @@ using BulkRegistry = std::map<BulkDownloadKey, std::unique_ptr<BulkDownload>>;
 		: ExistingFile::OtherSize;
 }
 
-[[nodiscard]] QString DocumentExtension(not_null<DocumentData*> document) {
-	const auto name = document->filename();
-	const auto dot = name.lastIndexOf('.');
-	if (dot > 0 && dot + 1 < name.size()) {
-		return SanitizeFileName(name.mid(dot));
-	}
-	const auto patterns = Core::MimeTypeForName(
-		document->mimeString()).globPatterns();
-	return patterns.isEmpty()
-		? QString()
-		: SanitizeFileName(patterns.front().mid(1));
+[[nodiscard]] QString CleanExtension(const QString &extension) {
+	const auto result = ChopTrailingDots(
+		SanitizeFileName(extension.trimmed()));
+	const auto valid = result.startsWith('.')
+		&& (result.size() > 1)
+		&& (result.size() <= kMaxExtensionLength + 1);
+	return valid ? result : QString();
 }
 
 [[nodiscard]] bool WriteNewFile(const QString &path, const QByteArray &bytes) {
@@ -114,6 +114,28 @@ using BulkRegistry = std::map<BulkDownloadKey, std::unique_ptr<BulkDownload>>;
 }
 
 } // namespace
+
+QString BulkExtension(const QString &fileName, const QString &mime) {
+	const auto dot = fileName.lastIndexOf('.');
+	if (dot > 0) {
+		if (const auto result = CleanExtension(fileName.mid(dot))
+			; !result.isEmpty()) {
+			return result;
+		}
+	}
+	const auto patterns = Core::MimeTypeForName(mime).globPatterns();
+	return patterns.isEmpty()
+		? QString()
+		: CleanExtension(patterns.front().mid(1));
+}
+
+bool BulkFolderWritable(const QString &folder) {
+	if (!QDir().mkpath(folder)) {
+		return false;
+	}
+	auto probe = QTemporaryFile(JoinPath(folder, u".bulk-probe-XXXXXX"_q));
+	return probe.open() && (probe.write("1", 1) == 1);
+}
 
 QString BulkFileName(
 		TimeId date,
@@ -161,8 +183,9 @@ struct BulkDownload::Job {
 	PhotoData *photo = nullptr;
 	std::shared_ptr<Data::PhotoMedia> photoMedia;
 	std::shared_ptr<std::atomic<bool>> copyStopped;
+	std::unique_ptr<FileLoader> loader;
 	int fetches = 0;
-	bool ownLoader = false;
+	bool startedPhotoLoad = false;
 	rpl::lifetime lifetime;
 };
 
@@ -225,7 +248,7 @@ QString BulkDownload::folder() const {
 
 void BulkDownload::run(std::vector<ScanEntry> entries) {
 	_current.running = true;
-	if (!QDir().mkpath(_folder)) {
+	if (!BulkFolderWritable(_folder)) {
 		_current.failed += int(entries.size());
 		_failedEntries.insert(
 			end(_failedEntries),
@@ -313,7 +336,9 @@ void BulkDownload::processItem(uint64 id, not_null<HistoryItem*> item) {
 			job->entry.date,
 			job->entry.fullId.msg,
 			job->document->filename(),
-			DocumentExtension(job->document))
+			BulkExtension(
+				job->document->filename(),
+				job->document->mimeString()))
 		: BulkFileName(
 			job->entry.date,
 			job->entry.fullId.msg,
@@ -349,62 +374,41 @@ void BulkDownload::processDocument(uint64 id) {
 			return;
 		}
 	}
-	if (document->loading()) {
-		waitForForeignLoader(id);
-	} else {
-		startDocumentSave(id);
-	}
+	startDocumentLoad(id);
 }
 
-void BulkDownload::waitForForeignLoader(uint64 id) {
+void BulkDownload::startDocumentLoad(uint64 id) {
 	const auto job = findJob(id);
 	const auto document = job->document;
-	rpl::merge(
-		_session->downloaderTaskFinished(),
-		_session->data().documentLoadProgress(
-		) | rpl::filter([=](not_null<DocumentData*> loaded) {
-			return (loaded == document);
-		}) | rpl::to_empty
-	) | rpl::filter([=] {
-		return !document->loading();
-	}) | rpl::take(1) | rpl::on_next([=] {
-		crl::on_main(this, [=] {
-			if (findJob(id)) {
-				processDocument(id);
-			}
-		});
-	}, job->lifetime);
-}
-
-void BulkDownload::startDocumentSave(uint64 id) {
-	const auto job = findJob(id);
-	const auto document = job->document;
-	const auto part = job->part;
-	job->ownLoader = true;
-	document->save(Data::FileOrigin(job->entry.fullId), part);
-	const auto finished = [=] {
-		return !document->loading()
-			|| (document->loadingFilePath() != part);
-	};
-	if (finished()) {
-		finishFile(id);
+	const auto location = document->videoPreloadLocation();
+	if (!location.valid()) {
+		fail(id);
 		return;
 	}
-	rpl::merge(
-		_session->downloaderTaskFinished(),
-		_session->data().documentLoadProgress(
-		) | rpl::filter([=](not_null<DocumentData*> loaded) {
-			return (loaded == document);
-		}) | rpl::to_empty
-	) | rpl::filter(
-		finished
-	) | rpl::take(1) | rpl::on_next([=] {
+	job->loader = std::make_unique<mtpFileLoader>(
+		_session,
+		location,
+		Data::FileOrigin(job->entry.fullId),
+		UnknownFileLocation,
+		job->part,
+		document->size,
+		document->size,
+		LoadToFileOnly,
+		LoadFromCloudOrLocal,
+		false,
+		document->cacheTag());
+	const auto finished = [=] {
 		crl::on_main(this, [=] {
 			if (findJob(id)) {
 				finishFile(id);
 			}
 		});
-	}, job->lifetime);
+	};
+	job->loader->updates(
+	) | rpl::on_error_done([=](const FileLoader::Error &) {
+		finished();
+	}, finished, job->lifetime);
+	job->loader->start();
 }
 
 void BulkDownload::copyLocal(uint64 id, const Core::FileLocation &source) {
@@ -445,6 +449,7 @@ void BulkDownload::processPhoto(uint64 id) {
 		savePhoto(id);
 		return;
 	}
+	job->startedPhotoLoad = !photo->loading(Data::PhotoSize::Large);
 	photo->load(Data::PhotoSize::Large, Data::FileOrigin(job->entry.fullId));
 	const auto finished = [=] {
 		return media->loaded() || !photo->loading(Data::PhotoSize::Large);
@@ -472,9 +477,16 @@ void BulkDownload::processPhoto(uint64 id) {
 
 void BulkDownload::savePhoto(uint64 id) {
 	const auto job = findJob(id);
-	const auto saved = job->photoMedia->loaded()
-		&& !QFileInfo::exists(job->part)
-		&& job->photoMedia->saveToFile(job->part);
+	const auto media = job->photoMedia.get();
+	const auto large = Data::PhotoSize::Large;
+	auto saved = false;
+	if (media->loaded() && !QFileInfo::exists(job->part)) {
+		if (const auto bytes = media->imageBytes(large); !bytes.isEmpty()) {
+			saved = WriteNewFile(job->part, bytes);
+		} else if (const auto image = media->image(large)) {
+			saved = image->original().save(job->part, "JPG");
+		}
+	}
 	if (saved) {
 		finishFile(id);
 	} else {
@@ -492,13 +504,6 @@ void BulkDownload::finishFile(uint64 id) {
 	if (!complete || !QFile::rename(job->part, job->target)) {
 		fail(id);
 		return;
-	}
-	if (job->ownLoader) {
-		const auto location = Core::FileLocation(job->target);
-		job->document->setLocation(location);
-		_session->local().writeFileLocation(
-			job->document->mediaKey(),
-			location);
 	}
 	succeed(id);
 }
@@ -529,11 +534,10 @@ void BulkDownload::stopJob(Job &job) {
 	if (job.copyStopped) {
 		*job.copyStopped = true;
 	}
-	const auto document = job.document;
-	if (job.ownLoader
-		&& document->loading()
-		&& document->loadingFilePath() == job.part) {
-		document->cancel();
+	job.loader = nullptr;
+	if (job.startedPhotoLoad
+		&& job.photo->loading(Data::PhotoSize::Large)) {
+		job.photo->cancel();
 	}
 	if (!job.part.isEmpty()) {
 		QFile::remove(job.part);
