@@ -381,6 +381,46 @@ void ListWidget::selectionAction(SelectionAction action) {
 		toggleStoryInProfileSelected(false);
 		return;
 	case SelectionAction::ToggleStoryPin: toggleStoryPinSelected(); return;
+	case SelectionAction::Download: downloadSelected(); return;
+	}
+}
+
+void ListWidget::setDownloadSelectedEnabled(bool enabled) {
+	if (_downloadSelectedEnabled == enabled) {
+		return;
+	}
+	_downloadSelectedEnabled = enabled;
+	pushSelectedItems();
+}
+
+rpl::producer<> ListWidget::downloadSelectedRequests() const {
+	return _downloadSelectedRequests.events();
+}
+
+MessageIdsList ListWidget::collectDownloadableIds() const {
+	auto result = MessageIdsList();
+	if (!_downloadSelectedEnabled) {
+		return result;
+	}
+	for (const auto &[item, selection] : _selected) {
+		if (selection.text == FullSelection && selection.canDownload) {
+			result.push_back(item->fullId());
+		}
+	}
+	return result;
+}
+
+bool ListWidget::canDownloadSelected() const {
+	return _downloadSelectedEnabled
+		&& hasSelectedItems()
+		&& ranges::any_of(_selected, [](auto &&item) {
+			return item.second.canDownload;
+		});
+}
+
+void ListWidget::downloadSelected() {
+	if (canDownloadSelected()) {
+		_downloadSelectedRequests.fire({});
 	}
 }
 
@@ -497,6 +537,8 @@ auto ListWidget::collectSelectedItems() const -> SelectedItems {
 		result.canToggleStoryPin = selection.canToggleStoryPin;
 		result.canUnpinStory = selection.canUnpinStory;
 		result.storyInProfile = selection.storyInProfile;
+		result.canDownload = _downloadSelectedEnabled
+			&& selection.canDownload;
 		return result;
 	};
 	const auto transformation = [&](const auto &item) {
@@ -1397,6 +1439,14 @@ void ListWidget::showContextMenu(
 					deleteSelected();
 				}),
 				&st::menuIconDelete);
+		}
+		if (canDownloadSelected()) {
+			_contextMenu->addAction(
+				tr::ayu_MediaFilterDownloadSelected(tr::now),
+				crl::guard(this, [this] {
+					downloadSelected();
+				}),
+				&st::menuIconDownload);
 		}
 		_contextMenu->addAction(
 			tr::lng_context_clear_selection(tr::now),

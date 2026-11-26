@@ -29,6 +29,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_forum_topic.h"
 #include "data/data_peer.h"
 #include "data/data_saved_sublist.h"
+#include "data/data_session.h"
 #include "ui/widgets/discrete_sliders.h"
 #include "ui/widgets/shadow.h"
 #include "ui/widgets/buttons.h"
@@ -229,6 +230,11 @@ object_ptr<ListWidget> InnerWidget::setupList() {
 	}) | rpl::start_to_stream(
 		_scrollToRequests,
 		result->lifetime());
+	result->setDownloadSelectedEnabled(!_download->state().running);
+	result->downloadSelectedRequests(
+	) | rpl::on_next([=] {
+		crl::on_main(this, [=] { requestDownloadSelected(); });
+	}, result->lifetime());
 	_selectedLists.fire(result->selectedListValue());
 	_listTops.fire(result->topValue());
 	_empty->setType(type());
@@ -307,6 +313,9 @@ void InnerWidget::setupDownload() {
 	download->stateValue(
 	) | rpl::on_next([=](const BulkDownloadState &state) {
 		bar->setDownload(state);
+		if (_list) {
+			_list->setDownloadSelectedEnabled(!state.running);
+		}
 	}, bar->lifetime());
 
 	bar->cancelDownloadRequests(
@@ -425,6 +434,45 @@ void InnerWidget::showDownloadBox(const QString &folder) {
 				download->start(std::move(entries), folder);
 			},
 		}));
+}
+
+void InnerWidget::requestDownloadSelected() {
+	chooseDownloadFolder([=](const QString &folder) {
+		downloadSelected(folder);
+	});
+}
+
+void InnerWidget::downloadSelected(const QString &folder) {
+	if (!_list || _download->state().running) {
+		return;
+	}
+	const auto ids = _list->collectDownloadableIds();
+	if (ids.empty()) {
+		return;
+	} else if (!BulkFolderWritable(folder)) {
+		_controller->parentController()->showToast(
+			tr::ayu_MediaFilterDownloadNoWrite(tr::now));
+		return;
+	}
+	const auto owner = &_controller->session().data();
+	auto entries = std::vector<ScanEntry>();
+	entries.reserve(ids.size());
+	for (const auto &id : ids) {
+		if (const auto item = owner->message(id)) {
+			if (const auto entry = ScanEntryFor(item)) {
+				entries.push_back(*entry);
+			}
+		}
+	}
+	if (entries.empty()) {
+		return;
+	}
+	ranges::sort(entries, [](const ScanEntry &a, const ScanEntry &b) {
+		return std::pair(a.date, a.fullId.msg)
+			< std::pair(b.date, b.fullId.msg);
+	});
+	_download->start(std::move(entries), folder);
+	_list->selectionAction(SelectionAction::Clear);
 }
 
 std::shared_ptr<Memento> InnerWidget::makeMemento(Type type) const {

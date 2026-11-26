@@ -9,6 +9,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "apiwrap.h"
 #include "info/media/info_media_widget.h"
+#include "info/media/info_media_filter.h"
+#include "info/media/info_media_scan.h"
 #include "info/media/info_media_layout_factory.h"
 #include "info/media/info_media_list_section.h"
 #include "info/info_controller.h"
@@ -462,6 +464,7 @@ ListItemSelectionData Provider::computeSelectionData(
 	auto result = ListItemSelectionData(selection);
 	result.canDelete = item->canDelete();
 	result.canForward = item->allowsForward();
+	result.canDownload = IsDownloadType(_type) && HasPhotoOrVideo(item);
 	return result;
 }
 

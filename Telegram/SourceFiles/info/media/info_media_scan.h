@@ -105,6 +105,10 @@ private:
 
 [[nodiscard]] ScanKey ScanKeyFor(not_null<AbstractController*> controller);
 
+[[nodiscard]] std::optional<ScanEntry> ScanEntryFor(
+	not_null<const HistoryItem*> item);
+[[nodiscard]] bool HasPhotoOrVideo(not_null<const HistoryItem*> item);
+
 [[nodiscard]] not_null<MediaScan*> LookupScan(
 	not_null<Main::Session*> session,
 	const ScanKey &key);

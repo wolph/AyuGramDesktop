@@ -174,24 +174,9 @@ void MediaScan::applyPage(
 }
 
 void MediaScan::addEntry(not_null<HistoryItem*> item) {
-	const auto media = item->media();
-	if (!media) {
-		return;
+	if (const auto entry = ScanEntryFor(item)) {
+		_entries.push_back(*entry);
 	}
-	auto entry = ScanEntry{
-		.universalId = GetUniversalId(item),
-		.fullId = item->fullId(),
-		.date = item->date(),
-	};
-	if (const auto document = media->document()) {
-		entry.size = document->size;
-		entry.duration = document->hasDuration() ? document->duration() : 0;
-	} else if (const auto photo = media->photo()) {
-		entry.size = photo->imageByteSize(Data::PhotoSize::Large);
-	} else {
-		return;
-	}
-	_entries.push_back(entry);
 }
 
 void MediaScan::finishPass() {
@@ -257,6 +242,38 @@ ScanKey ScanKeyFor(not_null<AbstractController*> controller) {
 		.migratedPeerId = (migrated && !topic) ? migrated->id : PeerId(),
 		.type = controller->section().mediaType(),
 	};
+}
+
+std::optional<ScanEntry> ScanEntryFor(not_null<const HistoryItem*> item) {
+	const auto media = item->media();
+	if (!media) {
+		return std::nullopt;
+	}
+	auto entry = ScanEntry{
+		.universalId = GetUniversalId(item),
+		.fullId = item->fullId(),
+		.date = item->date(),
+	};
+	if (const auto document = media->document()) {
+		entry.size = document->size;
+		entry.duration = document->hasDuration() ? document->duration() : 0;
+	} else if (const auto photo = media->photo()) {
+		entry.size = photo->imageByteSize(Data::PhotoSize::Large);
+	} else {
+		return std::nullopt;
+	}
+	return entry;
+}
+
+bool HasPhotoOrVideo(not_null<const HistoryItem*> item) {
+	const auto media = item->media();
+	if (!media) {
+		return false;
+	} else if (media->photo()) {
+		return true;
+	}
+	const auto document = media->document();
+	return document && document->isVideoFile();
 }
 
 not_null<MediaScan*> LookupScan(

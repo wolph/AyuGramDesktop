@@ -180,3 +180,5 @@ ayuMediaDownloadNote: FlatLabel(ayuMediaDownloadLabel) {
 ayuMediaDownloadError: FlatLabel(ayuMediaDownloadLabel) {
 	textFg: boxTextFgError;
 }
+ayuMediaDownloadSelectedIcon: icon {{ "menu/download", boxTitleCloseFg }};
+ayuMediaDownloadSelectedIconOver: icon {{ "menu/download", boxTitleCloseFgOver }};

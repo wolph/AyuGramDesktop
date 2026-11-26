@@ -39,6 +39,7 @@ struct ListItemSelectionData {
 	bool canToggleStoryPin = false;
 	bool canUnpinStory = false;
 	bool storyInProfile = false;
+	bool canDownload = false;
 
 	friend inline bool operator==(
 		ListItemSelectionData,

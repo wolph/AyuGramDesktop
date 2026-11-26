@@ -345,6 +345,7 @@ ListItemSelectionData ScanProvider::computeSelectionData(
 	auto result = ListItemSelectionData(selection);
 	result.canDelete = item->canDelete();
 	result.canForward = item->allowsForward();
+	result.canDownload = IsDownloadType(_type) && HasPhotoOrVideo(item);
 	return result;
 }
 

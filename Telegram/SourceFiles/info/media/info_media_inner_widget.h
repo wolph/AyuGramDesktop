@@ -73,6 +73,8 @@ public:
 	[[nodiscard]] bool canDownloadAll() const;
 	void requestDownloadAll();
 	void showDownloadBox(const QString &folder);
+	void requestDownloadSelected();
+	void downloadSelected(const QString &folder);
 
 	~InnerWidget();
 

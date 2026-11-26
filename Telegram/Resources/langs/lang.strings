@@ -9072,6 +9072,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "ayu_MediaFilterDownloadSaved#other" = "{count} files saved";
 "ayu_MediaFilterDownloadSavedFailed" = "{saved} saved, {failed} failed";
 "ayu_MediaFilterDownloadRetry" = "Retry failed";
+"ayu_MediaFilterDownloadSelected" = "Download selected";
 "ayu_MediaFilterShownFirst#one" = "showing the first {count}";
 "ayu_MediaFilterShownFirst#other" = "showing the first {count}";
 "ayu_MediaFilterSelectAll" = "Select all";
