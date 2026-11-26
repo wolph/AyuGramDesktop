@@ -12,9 +12,11 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "info/media/info_media_inner_widget.h"
 #include "info/media/info_media_buttons.h"
 #include "info/media/info_media_filter.h"
+#include "info/media/info_media_downloads_box.h"
 #include "info/info_controller.h"
 #include "data/data_session.h"
 #include "main/main_session.h"
+#include "ui/layers/generic_box.h"
 #include "ui/widgets/menu/menu_add_action_callback.h"
 #include "ui/widgets/scroll_area.h"
 #include "ui/search_field_controller.h"
@@ -205,6 +207,11 @@ void Widget::fillTopBarMenu(const Ui::Menu::MenuCallback &addAction) {
 	if (_inner->canDownloadAll()) {
 		addAction(tr::ayu_MediaFilterDownloadAll(tr::now), [=] {
 			crl::on_main(this, [=] { _inner->requestDownloadAll(); });
+		}, &st::menuIconDownload);
+	} else if (_inner->downloadRunning()) {
+		const auto window = controller()->parentController();
+		addAction(tr::ayu_MediaFilterDownloadsTitle(tr::now), [=] {
+			window->show(Box(BulkDownloadsBox, window));
 		}, &st::menuIconDownload);
 	}
 	const auto shown = FilterBarShown();

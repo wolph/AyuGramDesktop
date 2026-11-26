@@ -138,6 +138,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 // AyuGram includes
 #include "ayu/utils/telegram_helpers.h"
 #include "info/media/info_media_download_box.h"
+#include "info/media/info_media_downloads_box.h"
 #include "styles/style_ayu_icons.h"
 #include "ayu/ui/context_menu/context_menu.h"
 #include "ayu/features/forward/ayu_forward.h"
@@ -1041,9 +1042,16 @@ void Filler::addDownloadAllMedia() {
 	const auto key = Info::Media::ScanKeyFor(
 		not_null<Data::Thread*>(_thread));
 	if (!Info::Media::CanDownloadAll(&_peer->session(), key)) {
-		return;
-	}
 	const auto navigation = _controller;
+		return;
+		_addAction(
+			tr::ayu_MediaFilterDownloadsTitle(tr::now),
+			[=] {
+				navigation->show(
+					Box(Info::Media::BulkDownloadsBox, navigation));
+			},
+			&st::menuIconDownload);
+	}
 	_addAction(
 		tr::ayu_MediaFilterDownloadAllMedia(tr::now),
 		[=] {

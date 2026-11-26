@@ -71,6 +71,7 @@ public:
 	[[nodiscard]] MediaFilter filter() const;
 	void applyFilter(MediaFilter filter);
 	[[nodiscard]] bool canDownloadAll() const;
+	[[nodiscard]] bool downloadRunning() const;
 	void requestDownloadAll();
 	void showDownloadBox(const QString &folder);
 	void requestDownloadSelected();

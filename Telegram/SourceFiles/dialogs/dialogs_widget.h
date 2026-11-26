@@ -61,6 +61,10 @@ class SlideWrap;
 class VerticalLayout;
 } // namespace Ui
 
+namespace Info::Media {
+class BulkDownloadsBar;
+} // namespace Info::Media
+
 namespace Window {
 class SessionController;
 class ConnectionState;
@@ -213,6 +217,7 @@ private:
 	void setupMainMenuToggle();
 	void setupMoreChatsBar();
 	void setupDownloadBar();
+	void setupMediaDownloadsBar();
 	void setupShortcuts();
 	void setupStories();
 	void setupSwipeBack();
@@ -372,6 +377,7 @@ private:
 	object_ptr<BottomButton> _updateTelegram = { nullptr };
 	object_ptr<BottomButton> _loadMoreChats = { nullptr };
 	std::unique_ptr<Ui::DownloadBar> _downloadBar;
+	std::unique_ptr<Info::Media::BulkDownloadsBar> _mediaDownloadsBar;
 	std::unique_ptr<Window::ConnectionState> _connecting;
 
 	Ui::Animations::Simple _scrollToAnimation;

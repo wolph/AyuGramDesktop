@@ -45,7 +45,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/chat/group_call_bar.h"
 #include "ui/chat/more_chats_bar.h"
 #include "ui/controls/download_bar.h"
+#include "info/media/info_media_downloads_bar.h"
+#include "info/media/info_media_downloads_box.h"
 #include "ui/controls/jump_down_button.h"
+#include "ui/layers/generic_box.h"
 #include "ui/controls/swipe_handler.h"
 #include "ui/painter.h"
 #include "ui/rect.h"
@@ -856,6 +859,7 @@ Widget::Widget(
 
 		setupMoreChatsBar();
 		setupDownloadBar();
+		setupMediaDownloadsBar();
 	}
 	setupSwipeBack();
 
@@ -1663,6 +1667,33 @@ void Widget::setupDownloadBar() {
 			}
 		}
 	}, lifetime());
+}
+
+void Widget::setupMediaDownloadsBar() {
+	if (_layout == Layout::Child) {
+		return;
+	}
+	_mediaDownloadsBar = std::make_unique<Info::Media::BulkDownloadsBar>(
+		this,
+		&session());
+	const auto bar = _mediaDownloadsBar.get();
+	bar->shownValue(
+	) | rpl::on_next([=](bool shown) {
+		bar->setVisible(shown);
+		updateControlsGeometry();
+	}, bar->lifetime());
+	bar->heightValue(
+	) | rpl::skip(1) | rpl::on_next([=] {
+		updateControlsGeometry();
+	}, bar->lifetime());
+	bar->clicks(
+	) | rpl::to_empty | rpl::on_next([=] {
+		controller()->show(
+			Box(Info::Media::BulkDownloadsBox, controller()));
+	}, bar->lifetime());
+	if (_connecting) {
+		_connecting->raise();
+	}
 }
 
 void Widget::updateScrollUpVisibility() {
@@ -4645,6 +4676,7 @@ void Widget::updateControlsGeometry() {
 	};
 	putBottomButton(_updateTelegram);
 	putBottomButton(_downloadBar);
+	putBottomButton(_mediaDownloadsBar);
 	putBottomButton(_loadMoreChats);
 	if (_connecting) {
 		_connecting->setBottomSkip(bottomSkip);

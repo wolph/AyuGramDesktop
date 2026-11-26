@@ -312,6 +312,10 @@ bool InnerWidget::canDownloadAll() const {
 	return IsDownloadType(type()) && !_download->state().running;
 }
 
+bool InnerWidget::downloadRunning() const {
+	return IsDownloadType(type()) && _download->state().running;
+}
+
 void InnerWidget::requestDownloadAll() {
 	if (!canDownloadAll()) {
 		return;
