@@ -33,6 +33,7 @@ class EmptyWidget;
 class FilterBar;
 class MediaScan;
 class ScanProvider;
+struct BulkDownloadState;
 
 class InnerWidget final : public Ui::RpWidget {
 public:
@@ -69,6 +70,7 @@ public:
 
 	[[nodiscard]] MediaFilter filter() const;
 	void applyFilter(MediaFilter filter);
+	void showDownloadBox(const QString &folder);
 
 	~InnerWidget();
 
@@ -87,6 +89,9 @@ private:
 	void createOtherTypes();
 	void createTypeButtons();
 	void setupFilterBar();
+	void setupDownload();
+	void chooseDownloadFolder();
+	void showDownloadToast(const BulkDownloadState &state);
 	void rebuildList();
 	void ensureScan();
 	void refreshScanStatus();

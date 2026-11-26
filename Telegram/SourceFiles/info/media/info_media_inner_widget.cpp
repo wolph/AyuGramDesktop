@@ -9,6 +9,11 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include <rpl/flatten_latest.h>
 #include "boxes/abstract_box.h"
+#include "core/application.h"
+#include "core/core_settings.h"
+#include "core/file_utilities.h"
+#include "info/media/info_media_bulk_download.h"
+#include "info/media/info_media_download_box.h"
 #include "info/media/info_media_list_widget.h"
 #include "info/media/info_media_buttons.h"
 #include "info/media/info_media_empty_widget.h"
@@ -16,6 +21,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "info/media/info_media_scan.h"
 #include "info/media/info_media_scan_provider.h"
 #include "main/main_session.h"
+#include "storage/storage_account.h"
+#include "ui/layers/generic_box.h"
+#include "window/window_session_controller.h"
 #include "info/profile/info_profile_icon.h"
 #include "info/info_controller.h"
 #include "data/data_forum_topic.h"
@@ -33,6 +41,25 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 namespace Info {
 namespace Media {
+namespace {
+
+[[nodiscard]] QString &LastDownloadFolder() {
+	static auto result = QString();
+	return result;
+}
+
+[[nodiscard]] QString DefaultDownloadFolder(
+		not_null<Main::Session*> session) {
+	const auto path = Core::App().settings().downloadPath();
+	if (path.isEmpty()) {
+		return File::DefaultDownloadPath(session);
+	} else if (path == FileDialog::Tmp()) {
+		return session->local().tempDirectory();
+	}
+	return path;
+}
+
+} // namespace
 
 InnerWidget::InnerWidget(
 	QWidget *parent,
@@ -255,6 +282,72 @@ void InnerWidget::setupFilterBar() {
 			_list->selectItems(_scanProvider->selectAllIds());
 		}
 	}, bar->lifetime());
+	setupDownload();
+}
+
+void InnerWidget::setupDownload() {
+	const auto bar = _filterBar->entity();
+	const auto download = LookupBulkDownload(
+		&_controller->session(),
+		BulkDownloadKeyFor(ScanKeyFor(_controller)));
+	download->stateValue(
+	) | rpl::on_next([=](const BulkDownloadState &state) {
+		bar->setDownload(state);
+	}, bar->lifetime());
+	download->stateValue(
+	) | rpl::combine_previous(
+	) | rpl::filter([](
+			const BulkDownloadState &was,
+			const BulkDownloadState &now) {
+		return was.running && !now.running;
+	}) | rpl::on_next([=](
+			const BulkDownloadState &,
+			const BulkDownloadState &now) {
+		showDownloadToast(now);
+	}, bar->lifetime());
+
+	bar->downloadAllRequests(
+	) | rpl::on_next([=] {
+		chooseDownloadFolder();
+	}, bar->lifetime());
+	bar->cancelDownloadRequests(
+	) | rpl::on_next([=] {
+		crl::on_main(bar, [=] { download->cancel(); });
+	}, bar->lifetime());
+	bar->retryDownloadRequests(
+	) | rpl::on_next([=] {
+		crl::on_main(bar, [=] { download->retryFailed(); });
+	}, bar->lifetime());
+}
+
+void InnerWidget::chooseDownloadFolder() {
+	auto &last = LastDownloadFolder();
+	const auto initial = last.isEmpty()
+		? DefaultDownloadFolder(&_controller->session())
+		: last;
+	FileDialog::GetFolder(
+		this,
+		tr::ayu_MediaFilterDownloadTitle(tr::now),
+		initial,
+		crl::guard(this, [=](QString &&folder) {
+			if (folder.isEmpty()) {
+				return;
+			}
+			LastDownloadFolder() = folder;
+			showDownloadBox(folder);
+		}));
+}
+
+void InnerWidget::showDownloadToast(const BulkDownloadState &state) {
+	const auto text = (state.failed == 0)
+		? tr::ayu_MediaFilterDownloadSaved(tr::now, lt_count, state.done)
+		: tr::ayu_MediaFilterDownloadSavedFailed(
+			tr::now,
+			lt_saved,
+			QString::number(state.done),
+			lt_failed,
+			QString::number(state.failed));
+	_controller->parentController()->showToast(text);
 }
 
 void InnerWidget::ensureScan() {
@@ -314,6 +407,25 @@ void InnerWidget::applyFilter(MediaFilter filter) {
 		&& _scan->state() == MediaScan::State::Running) {
 		_scan->cancel();
 	}
+}
+
+void InnerWidget::showDownloadBox(const QString &folder) {
+	const auto session = &_controller->session();
+	const auto key = ScanKeyFor(_controller);
+	const auto download = LookupBulkDownload(
+		session,
+		BulkDownloadKeyFor(key));
+	_controller->parentController()->uiShow()->show(Box(
+		DownloadBox,
+		DownloadBoxArgs{
+			.session = session,
+			.key = key,
+			.filter = _filter.current(),
+			.folder = folder,
+			.confirmed = [=](std::vector<ScanEntry> entries) {
+				download->start(std::move(entries), folder);
+			},
+		}));
 }
 
 std::shared_ptr<Memento> InnerWidget::makeMemento(Type type) const {

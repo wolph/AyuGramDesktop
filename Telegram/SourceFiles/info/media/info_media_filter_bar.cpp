@@ -57,13 +57,19 @@ FilterBar::FilterBar(
 , _status(this, QString(), st::ayuMediaFilterStatus)
 , _cancel(this, tr::ayu_MediaFilterCancel(tr::now))
 , _retry(this, tr::ayu_MediaFilterRetry(tr::now))
-, _selectAll(this, tr::ayu_MediaFilterSelectAll(tr::now)) {
+, _selectAll(this, tr::ayu_MediaFilterSelectAll(tr::now))
+, _downloadAll(this, tr::ayu_MediaFilterDownloadAll(tr::now))
+, _downloadCancel(this, tr::ayu_MediaFilterCancel(tr::now))
+, _downloadRetry(this, tr::ayu_MediaFilterDownloadRetry(tr::now)) {
 	_types->setObjectName(u"ayuMediaFilterTypes"_q);
 	_filterButton->setObjectName(u"ayuMediaFilterButton"_q);
 	_status->setObjectName(u"ayuMediaFilterStatus"_q);
 	_cancel->setObjectName(u"ayuMediaFilterCancel"_q);
 	_retry->setObjectName(u"ayuMediaFilterRetry"_q);
 	_selectAll->setObjectName(u"ayuMediaFilterSelectAll"_q);
+	_downloadAll->setObjectName(u"ayuMediaFilterDownloadAll"_q);
+	_downloadCancel->setObjectName(u"ayuMediaFilterDownloadCancel"_q);
+	_downloadRetry->setObjectName(u"ayuMediaFilterDownloadRetry"_q);
 
 	_types->setSections(std::vector<QString>{
 		tr::lng_media_type_media(tr::now),
@@ -94,6 +100,18 @@ FilterBar::FilterBar(
 	) | rpl::on_next([=](const QString &text) {
 		_selectAll->setText(text);
 	}, lifetime());
+	tr::ayu_MediaFilterDownloadAll(
+	) | rpl::on_next([=](const QString &text) {
+		_downloadAll->setText(text);
+	}, lifetime());
+	tr::ayu_MediaFilterCancel(
+	) | rpl::on_next([=](const QString &text) {
+		_downloadCancel->setText(text);
+	}, lifetime());
+	tr::ayu_MediaFilterDownloadRetry(
+	) | rpl::on_next([=](const QString &text) {
+		_downloadRetry->setText(text);
+	}, lifetime());
 
 	_filterButton->setClickedCallback([=] { openBox(); });
 	_cancel->setClickedCallback([=] {
@@ -101,6 +119,13 @@ FilterBar::FilterBar(
 	});
 	_retry->setClickedCallback([=] { _retryRequests.fire({}); });
 	_selectAll->setClickedCallback([=] { _selectAllRequests.fire({}); });
+	_downloadAll->setClickedCallback([=] { _downloadAllRequests.fire({}); });
+	_downloadCancel->setClickedCallback([=] {
+		_cancelDownloadRequests.fire({});
+	});
+	_downloadRetry->setClickedCallback([=] {
+		_retryDownloadRequests.fire({});
+	});
 
 	refreshChips();
 	refreshStatus();
@@ -115,6 +140,7 @@ void FilterBar::setType(Type type) {
 		_types->setActiveSectionFast(*segment);
 		_settingType = false;
 	}
+	refreshStatus();
 	resizeToWidth(width());
 }
 
@@ -141,6 +167,15 @@ void FilterBar::setFilterEnabled(bool enabled) {
 	_filterButton->setDisabled(!enabled);
 }
 
+void FilterBar::setDownload(BulkDownloadState state) {
+	if (_download == state) {
+		return;
+	}
+	_download = state;
+	refreshStatus();
+	resizeToWidth(width());
+}
+
 rpl::producer<Type> FilterBar::typeRequests() const {
 	return _typeRequests.events();
 }
@@ -155,6 +190,18 @@ rpl::producer<> FilterBar::retryRequests() const {
 
 rpl::producer<> FilterBar::selectAllRequests() const {
 	return _selectAllRequests.events();
+}
+
+rpl::producer<> FilterBar::downloadAllRequests() const {
+	return _downloadAllRequests.events();
+}
+
+rpl::producer<> FilterBar::cancelDownloadRequests() const {
+	return _cancelDownloadRequests.events();
+}
+
+rpl::producer<> FilterBar::retryDownloadRequests() const {
+	return _retryDownloadRequests.events();
 }
 
 void FilterBar::openBox() {
@@ -226,54 +273,81 @@ void FilterBar::refreshChips() {
 	}
 }
 
+QString FilterBar::scanStatusText() const {
+	using State = MediaScan::State;
+	switch (_filter.active() ? _scanStatus.state : State::Idle) {
+	case State::Idle:
+		return QString();
+	case State::Running:
+		return _scanStatus.total
+			? tr::ayu_MediaFilterScanning(
+				tr::now,
+				lt_scanned,
+				QString::number(_scanStatus.scanned),
+				lt_total,
+				QString::number(*_scanStatus.total))
+			: tr::ayu_MediaFilterScanningUnknown(
+				tr::now,
+				lt_scanned,
+				QString::number(_scanStatus.scanned));
+	case State::Done: {
+		auto summary = tr::ayu_MediaFilterSummary(
+			tr::now,
+			lt_count,
+			_scanStatus.summary.count,
+			lt_size,
+			Ui::FormatSizeText(_scanStatus.summary.bytes));
+		if (_scanStatus.summary.shown < _scanStatus.summary.count) {
+			summary += u" · "_q
+				+ tr::ayu_MediaFilterShownFirst(
+					tr::now,
+					lt_count,
+					_scanStatus.summary.shown);
+		}
+		return summary;
+	}
+	case State::Failed:
+		return tr::ayu_MediaFilterFailed(tr::now);
+	}
+	Unexpected("State in Info::Media::FilterBar::scanStatusText.");
+}
+
+QString FilterBar::downloadProgressText() const {
+	return tr::ayu_MediaFilterDownloadProgress(
+		tr::now,
+		lt_done,
+		QString::number(_download.done + _download.failed),
+		lt_total,
+		QString::number(_download.total),
+		lt_bytes_done,
+		Ui::FormatSizeText(_download.bytesDone),
+		lt_bytes_total,
+		Ui::FormatSizeText(_download.bytesTotal));
+}
+
+bool FilterBar::downloadableType() const {
+	return (_type == Type::Photo)
+		|| (_type == Type::Video)
+		|| (_type == Type::PhotoVideo);
+}
+
 void FilterBar::refreshStatus() {
 	using State = MediaScan::State;
 	const auto active = _filter.active();
 	const auto state = active ? _scanStatus.state : State::Idle;
-	const auto text = [&] {
-		switch (state) {
-		case State::Idle:
-			return QString();
-		case State::Running:
-			return _scanStatus.total
-				? tr::ayu_MediaFilterScanning(
-					tr::now,
-					lt_scanned,
-					QString::number(_scanStatus.scanned),
-					lt_total,
-					QString::number(*_scanStatus.total))
-				: tr::ayu_MediaFilterScanningUnknown(
-					tr::now,
-					lt_scanned,
-					QString::number(_scanStatus.scanned));
-		case State::Done: {
-			auto summary = tr::ayu_MediaFilterSummary(
-				tr::now,
-				lt_count,
-				_scanStatus.summary.count,
-				lt_size,
-				Ui::FormatSizeText(_scanStatus.summary.bytes));
-			if (_scanStatus.summary.shown < _scanStatus.summary.count) {
-				summary += u" · "_q
-					+ tr::ayu_MediaFilterShownFirst(
-						tr::now,
-						lt_count,
-						_scanStatus.summary.shown);
-			}
-			return summary;
-		}
-		case State::Failed:
-			return tr::ayu_MediaFilterFailed(tr::now);
-		}
-		Unexpected("State in Info::Media::FilterBar::refreshStatus.");
-	}();
-	_status->setText(text);
-	_status->setVisible(active && !text.isEmpty());
-	_cancel->setVisible(active && state == State::Running);
-	_retry->setVisible(active && state == State::Failed);
-	_selectAll->setVisible(active
+	const auto running = _download.running;
+	const auto text = running ? downloadProgressText() : scanStatusText();
+	const auto matched = active
 		&& state == State::Done
-		&& _scanStatus.summary.count > 0);
+		&& _scanStatus.summary.count > 0;
+	_status->setText(text);
+	_status->setVisible((running || active) && !text.isEmpty());
+	_cancel->setVisible(!running && active && state == State::Running);
+	_retry->setVisible(!running && active && state == State::Failed);
+	_selectAll->setVisible(matched);
+	_downloadAll->setVisible(matched && !running && downloadableType());
+	_downloadCancel->setVisible(running);
+	_downloadRetry->setVisible(!running && active && _download.failed > 0);
 }
 
 int FilterBar::layoutChips(int left, int top, int width) {
@@ -317,23 +391,27 @@ int FilterBar::resizeGetHeight(int newWidth) {
 		newWidth);
 	top += rowHeight;
 
-	if (!_filter.active()) {
-		for (const auto &chip : _chips) {
-			chip->hide();
-		}
-		return top + padding.bottom();
-	}
+	const auto active = _filter.active();
 	for (const auto &chip : _chips) {
-		chip->show();
+		chip->setVisible(active);
 	}
-	if (!_chips.empty()) {
+	if (active && !_chips.empty()) {
 		top += rowSkip;
 		top = layoutChips(padding.left(), top, innerWidth);
 	}
-	if (_status->isHidden()
-		&& _cancel->isHidden()
-		&& _retry->isHidden()
-		&& _selectAll->isHidden()) {
+	const auto links = {
+		_cancel.data(),
+		_retry.data(),
+		_selectAll.data(),
+		_downloadAll.data(),
+		_downloadCancel.data(),
+		_downloadRetry.data(),
+	};
+	const auto rowShown = !_status->isHidden()
+		|| ranges::any_of(links, [](not_null<Ui::LinkButton*> link) {
+			return !link->isHidden();
+		});
+	if (!rowShown) {
 		return top + padding.bottom();
 	}
 	top += rowSkip;
@@ -353,9 +431,9 @@ int FilterBar::resizeGetHeight(int newWidth) {
 		x += link->width() + linkSkip;
 		lineHeight = std::max(lineHeight, link->height());
 	};
-	placeLink(_cancel);
-	placeLink(_retry);
-	placeLink(_selectAll);
+	for (const auto link : links) {
+		placeLink(link);
+	}
 	top += lineHeight;
 	return top + padding.bottom();
 }
