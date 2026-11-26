@@ -23,6 +23,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "main/main_session.h"
 #include "storage/file_download_mtproto.h"
 #include "ui/image/image.h"
+#include "window/window_controller.h"
 #include "window/window_session_controller.h"
 
 #include <QtCore/QTemporaryFile>
@@ -275,10 +276,17 @@ void BulkDownload::publish() {
 }
 
 void BulkDownload::showResultToast() {
-	const auto window = _session->tryResolveWindow();
-	if (!window) {
+	const auto &windows = _session->windows();
+	if (windows.empty()) {
 		return;
 	}
+	const auto primary = ranges::find_if(windows, [](
+			not_null<Window::SessionController*> window) {
+		return window->window().isPrimary();
+	});
+	const auto window = (primary != end(windows))
+		? *primary
+		: windows.front();
 	window->showToast((_current.failed == 0)
 		? tr::ayu_MediaFilterDownloadSaved(tr::now, lt_count, _current.done)
 		: tr::ayu_MediaFilterDownloadSavedFailed(
@@ -438,12 +446,16 @@ void BulkDownload::copyLocal(uint64 id, const Core::FileLocation &source) {
 	const auto stopped = std::make_shared<std::atomic<bool>>(false);
 	const auto part = job->part;
 	const auto done = crl::guard(this, [=](bool ok) {
-		if (findJob(id)) {
-			if (ok) {
-				finishFile(id);
-			} else {
-				fail(id);
-			}
+		const auto job = findJob(id);
+		if (!job) {
+			return;
+		} else if (!ok) {
+			fail(id);
+		} else if (QFileInfo(part).size() != job->entry.size) {
+			QFile::remove(part);
+			startDocumentLoad(id);
+		} else {
+			finishFile(id);
 		}
 	});
 	job->copyStopped = stopped;
