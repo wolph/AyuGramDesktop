@@ -54,10 +54,12 @@ public:
 	void start(std::vector<ScanEntry> entries, const QString &folder);
 	void cancel();
 	void retryFailed();
+	void dismiss();
 
 	[[nodiscard]] BulkDownloadState state() const;
 	[[nodiscard]] rpl::producer<BulkDownloadState> stateValue() const;
 	[[nodiscard]] QString folder() const;
+	[[nodiscard]] uint64 startOrder() const;
 
 private:
 	struct Job;
@@ -87,6 +89,7 @@ private:
 	std::vector<ScanEntry> _failedEntries;
 	base::flat_map<uint64, std::unique_ptr<Job>> _jobs;
 	uint64 _nextJobId = 0;
+	uint64 _startOrder = 0;
 	bool _pumping = false;
 	bool _announceResult = false;
 	BulkDownloadState _current;
@@ -95,10 +98,19 @@ private:
 
 };
 
+struct BulkDownloadRun {
+	BulkDownloadKey key;
+	not_null<BulkDownload*> download;
+};
+
 [[nodiscard]] BulkDownloadKey BulkDownloadKeyFor(const ScanKey &key);
 [[nodiscard]] not_null<BulkDownload*> LookupBulkDownload(
 	not_null<Main::Session*> session,
 	const BulkDownloadKey &key);
+[[nodiscard]] std::vector<BulkDownloadRun> BulkDownloadRuns(
+	not_null<Main::Session*> session);
+[[nodiscard]] rpl::producer<> BulkDownloadsChanged(
+	not_null<Main::Session*> session);
 
 [[nodiscard]] QString BulkExtension(
 	const QString &fileName,

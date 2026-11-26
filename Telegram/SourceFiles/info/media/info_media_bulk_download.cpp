@@ -41,7 +41,13 @@ constexpr auto kMessageFetchAttempts = 2;
 const auto kPartSuffix = u".part"_q;
 const auto kPhotoExtension = u".jpg"_q;
 
-using BulkRegistry = std::map<BulkDownloadKey, std::unique_ptr<BulkDownload>>;
+uint64 BulkStartCounter = 0;
+
+struct BulkRegistry {
+	rpl::event_stream<> changed;
+	std::map<BulkDownloadKey, std::unique_ptr<BulkDownload>> map;
+	rpl::lifetime lifetime;
+};
 
 [[nodiscard]] BulkRegistry &RegistryFor(not_null<Main::Session*> session) {
 	static auto registries = std::map<not_null<Main::Session*>, BulkRegistry>();
@@ -211,6 +217,7 @@ void BulkDownload::start(
 		return;
 	}
 	_folder = folder;
+	_startOrder = ++BulkStartCounter;
 	_failedEntries.clear();
 	_current = BulkDownloadState{ .total = int(entries.size()) };
 	for (const auto &entry : entries) {
@@ -238,6 +245,16 @@ void BulkDownload::cancel() {
 	publish();
 }
 
+void BulkDownload::dismiss() {
+	if (_current.running) {
+		return;
+	}
+	_failedEntries.clear();
+	_announceResult = false;
+	_current = BulkDownloadState();
+	publish();
+}
+
 BulkDownloadState BulkDownload::state() const {
 	return _state.current();
 }
@@ -248,6 +265,10 @@ rpl::producer<BulkDownloadState> BulkDownload::stateValue() const {
 
 QString BulkDownload::folder() const {
 	return _folder;
+}
+
+uint64 BulkDownload::startOrder() const {
+	return _startOrder;
 }
 
 void BulkDownload::run(std::vector<ScanEntry> entries) {
@@ -598,11 +619,36 @@ BulkDownloadKey BulkDownloadKeyFor(const ScanKey &key) {
 not_null<BulkDownload*> LookupBulkDownload(
 		not_null<Main::Session*> session,
 		const BulkDownloadKey &key) {
-	auto &download = RegistryFor(session)[key];
+	auto &registry = RegistryFor(session);
+	auto &download = registry.map[key];
 	if (!download) {
 		download = std::make_unique<BulkDownload>(session);
+		download->stateValue(
+		) | rpl::skip(1) | rpl::to_empty | rpl::on_next([&registry] {
+			registry.changed.fire({});
+		}, registry.lifetime);
 	}
 	return download.get();
+}
+
+std::vector<BulkDownloadRun> BulkDownloadRuns(
+		not_null<Main::Session*> session) {
+	auto result = std::vector<BulkDownloadRun>();
+	for (const auto &[key, download] : RegistryFor(session).map) {
+		const auto state = download->state();
+		if (state.running || state.total > 0) {
+			result.push_back({ .key = key, .download = download.get() });
+		}
+	}
+	ranges::stable_sort(result, ranges::less(), [](
+			const BulkDownloadRun &run) {
+		return run.download->startOrder();
+	});
+	return result;
+}
+
+rpl::producer<> BulkDownloadsChanged(not_null<Main::Session*> session) {
+	return RegistryFor(session).changed.events();
 }
 
 } // namespace Info::Media
