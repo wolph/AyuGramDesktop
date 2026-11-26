@@ -64,6 +64,7 @@ private:
 
 	void run(std::vector<ScanEntry> entries);
 	void publish();
+	void showResultToast();
 	void pump();
 	void launch(const ScanEntry &entry);
 	void resolveItem(uint64 id);
@@ -87,6 +88,7 @@ private:
 	base::flat_map<uint64, std::unique_ptr<Job>> _jobs;
 	uint64 _nextJobId = 0;
 	bool _pumping = false;
+	bool _announceResult = false;
 	BulkDownloadState _current;
 	rpl::variable<BulkDownloadState> _state;
 	rpl::lifetime _lifetime;

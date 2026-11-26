@@ -325,6 +325,15 @@ QString FilterBar::downloadProgressText() const {
 		Ui::FormatSizeText(_download.bytesTotal));
 }
 
+QString FilterBar::downloadResultText() const {
+	return tr::ayu_MediaFilterDownloadSavedFailed(
+		tr::now,
+		lt_saved,
+		QString::number(_download.done),
+		lt_failed,
+		QString::number(_download.failed));
+}
+
 bool FilterBar::downloadableType() const {
 	return (_type == Type::Photo)
 		|| (_type == Type::Video)
@@ -336,18 +345,32 @@ void FilterBar::refreshStatus() {
 	const auto active = _filter.active();
 	const auto state = active ? _scanStatus.state : State::Idle;
 	const auto running = _download.running;
-	const auto text = running ? downloadProgressText() : scanStatusText();
+	const auto failed = !running && (_download.failed > 0);
+	const auto text = [&] {
+		if (running) {
+			return downloadProgressText();
+		}
+		const auto scan = scanStatusText();
+		if (!failed) {
+			return scan;
+		}
+		return scan.isEmpty()
+			? downloadResultText()
+			: (scan + u" · "_q + downloadResultText());
+	}();
 	const auto matched = active
 		&& state == State::Done
 		&& _scanStatus.summary.count > 0;
 	_status->setText(text);
-	_status->setVisible((running || active) && !text.isEmpty());
+	_status->setVisible(!text.isEmpty());
 	_cancel->setVisible(!running && active && state == State::Running);
 	_retry->setVisible(!running && active && state == State::Failed);
 	_selectAll->setVisible(matched);
-	_downloadAll->setVisible(matched && !running && downloadableType());
+	_downloadAll->setVisible(!running
+		&& downloadableType()
+		&& (!active || matched));
 	_downloadCancel->setVisible(running);
-	_downloadRetry->setVisible(!running && active && _download.failed > 0);
+	_downloadRetry->setVisible(failed);
 }
 
 int FilterBar::layoutChips(int left, int top, int width) {

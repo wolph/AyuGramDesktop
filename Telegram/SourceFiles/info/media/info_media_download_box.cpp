@@ -130,6 +130,9 @@ void DownloadBox(not_null<Ui::GenericBox*> box, DownloadBoxArgs &&args) {
 		: Type::Photo;
 	const auto second = (first == Type::Video) ? Type::Photo : Type::Video;
 
+	const auto download = LookupBulkDownload(
+		args.session,
+		BulkDownloadKeyFor(args.key));
 	const auto rows = std::make_shared<std::vector<TypeRow>>();
 	for (const auto type : { first, second }) {
 		const auto scan = StartScan(args.session, args.key, type);
@@ -189,6 +192,7 @@ void DownloadBox(not_null<Ui::GenericBox*> box, DownloadBoxArgs &&args) {
 	const auto durationFilter = filter.minDuration || filter.maxDuration;
 	const auto canStart = [=](const Selection &selection) {
 		return writable
+			&& !download->state().running
 			&& selection.ready
 			&& !selection.entries.empty()
 			&& available > selection.bytes;
@@ -242,7 +246,10 @@ void DownloadBox(not_null<Ui::GenericBox*> box, DownloadBoxArgs &&args) {
 			refresh();
 		}, box->lifetime());
 	}
-	refresh();
+	download->stateValue(
+	) | rpl::on_next([=](const BulkDownloadState &) {
+		refresh();
+	}, box->lifetime());
 }
 
 } // namespace Info::Media

@@ -294,17 +294,6 @@ void InnerWidget::setupDownload() {
 	) | rpl::on_next([=](const BulkDownloadState &state) {
 		bar->setDownload(state);
 	}, bar->lifetime());
-	download->stateValue(
-	) | rpl::combine_previous(
-	) | rpl::filter([](
-			const BulkDownloadState &was,
-			const BulkDownloadState &now) {
-		return was.running && !now.running;
-	}) | rpl::on_next([=](
-			const BulkDownloadState &,
-			const BulkDownloadState &now) {
-		showDownloadToast(now);
-	}, bar->lifetime());
 
 	bar->downloadAllRequests(
 	) | rpl::on_next([=] {
@@ -336,18 +325,6 @@ void InnerWidget::chooseDownloadFolder() {
 			LastDownloadFolder() = folder;
 			showDownloadBox(folder);
 		}));
-}
-
-void InnerWidget::showDownloadToast(const BulkDownloadState &state) {
-	const auto text = (state.failed == 0)
-		? tr::ayu_MediaFilterDownloadSaved(tr::now, lt_count, state.done)
-		: tr::ayu_MediaFilterDownloadSavedFailed(
-			tr::now,
-			lt_saved,
-			QString::number(state.done),
-			lt_failed,
-			QString::number(state.failed));
-	_controller->parentController()->showToast(text);
 }
 
 void InnerWidget::ensureScan() {

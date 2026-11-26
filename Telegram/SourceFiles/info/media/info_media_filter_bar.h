@@ -67,6 +67,7 @@ private:
 	void refreshStatus();
 	[[nodiscard]] QString scanStatusText() const;
 	[[nodiscard]] QString downloadProgressText() const;
+	[[nodiscard]] QString downloadResultText() const;
 	[[nodiscard]] bool downloadableType() const;
 	void addChip(
 		rpl::producer<QString> text,

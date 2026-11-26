@@ -19,9 +19,11 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_photo_media.h"
 #include "data/data_session.h"
 #include "history/history_item.h"
+#include "lang/lang_keys.h"
 #include "main/main_session.h"
 #include "storage/file_download_mtproto.h"
 #include "ui/image/image.h"
+#include "window/window_session_controller.h"
 
 #include <QtCore/QTemporaryFile>
 
@@ -229,6 +231,7 @@ void BulkDownload::cancel() {
 	if (!_current.running) {
 		return;
 	}
+	_announceResult = false;
 	stopAll();
 	_current.running = false;
 	publish();
@@ -248,6 +251,7 @@ QString BulkDownload::folder() const {
 
 void BulkDownload::run(std::vector<ScanEntry> entries) {
 	_current.running = true;
+	_announceResult = true;
 	if (!BulkFolderWritable(_folder)) {
 		_current.failed += int(entries.size());
 		_failedEntries.insert(
@@ -265,6 +269,24 @@ void BulkDownload::run(std::vector<ScanEntry> entries) {
 
 void BulkDownload::publish() {
 	_state = _current;
+	if (!_current.running && base::take(_announceResult)) {
+		showResultToast();
+	}
+}
+
+void BulkDownload::showResultToast() {
+	const auto window = _session->tryResolveWindow();
+	if (!window) {
+		return;
+	}
+	window->showToast((_current.failed == 0)
+		? tr::ayu_MediaFilterDownloadSaved(tr::now, lt_count, _current.done)
+		: tr::ayu_MediaFilterDownloadSavedFailed(
+			tr::now,
+			lt_saved,
+			QString::number(_current.done),
+			lt_failed,
+			QString::number(_current.failed)));
 }
 
 void BulkDownload::pump() {
