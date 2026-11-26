@@ -162,3 +162,21 @@ ayuMediaFilterRangeTitle: FlatLabel(defaultFlatLabel) {
 ayuMediaFilterRangeValue: FlatLabel(defaultFlatLabel) {
 	textFg: windowSubTextFg;
 }
+ayuMediaDownloadSkip: 10px;
+ayuMediaDownloadCheckMargin: margins(24px, 4px, 24px, 4px);
+ayuMediaDownloadRowMargin: margins(24px, 6px, 24px, 0px);
+ayuMediaDownloadLabel: FlatLabel(defaultFlatLabel) {
+	minWidth: 256px;
+}
+ayuMediaDownloadSummary: FlatLabel(ayuMediaDownloadLabel) {
+	textFg: windowFg;
+}
+ayuMediaDownloadFolder: FlatLabel(ayuMediaDownloadLabel) {
+	textFg: windowSubTextFg;
+}
+ayuMediaDownloadNote: FlatLabel(ayuMediaDownloadLabel) {
+	textFg: windowSubTextFg;
+}
+ayuMediaDownloadError: FlatLabel(ayuMediaDownloadLabel) {
+	textFg: boxTextFgError;
+}

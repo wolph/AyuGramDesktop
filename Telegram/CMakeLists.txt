@@ -1342,6 +1342,8 @@ PRIVATE
     info/media/info_media_buttons.h
     info/media/info_media_common.cpp
     info/media/info_media_common.h
+    info/media/info_media_download_box.cpp
+    info/media/info_media_download_box.h
     info/media/info_media_empty_widget.cpp
     info/media/info_media_empty_widget.h
     info/media/info_media_filter.cpp
