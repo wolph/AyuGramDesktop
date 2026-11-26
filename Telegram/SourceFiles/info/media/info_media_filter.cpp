@@ -59,6 +59,12 @@ bool IsGridType(Type type) {
 		|| (type == Type::GIF);
 }
 
+bool IsDownloadType(Type type) {
+	return (type == Type::PhotoVideo)
+		|| (type == Type::Photo)
+		|| (type == Type::Video);
+}
+
 std::optional<crl::time> ParseDurationText(const QString &text) {
 	const auto parts = text.trimmed().split(':');
 	if (parts.isEmpty() || parts.size() > kMaxDurationParts) {

@@ -49,12 +49,12 @@ public:
 	void setStatus(ScanStatus status);
 	void setFilterEnabled(bool enabled);
 	void setDownload(BulkDownloadState state);
+	void setStatusOnly(bool statusOnly);
 
 	[[nodiscard]] rpl::producer<Type> typeRequests() const;
 	[[nodiscard]] rpl::producer<MediaFilter> filterRequests() const;
 	[[nodiscard]] rpl::producer<> retryRequests() const;
 	[[nodiscard]] rpl::producer<> selectAllRequests() const;
-	[[nodiscard]] rpl::producer<> downloadAllRequests() const;
 	[[nodiscard]] rpl::producer<> cancelDownloadRequests() const;
 	[[nodiscard]] rpl::producer<> retryDownloadRequests() const;
 
@@ -68,7 +68,6 @@ private:
 	[[nodiscard]] QString scanStatusText() const;
 	[[nodiscard]] QString downloadProgressText() const;
 	[[nodiscard]] QString downloadResultText() const;
-	[[nodiscard]] bool downloadableType() const;
 	void addChip(
 		rpl::producer<QString> text,
 		Fn<void(MediaFilter&)> clear);
@@ -81,7 +80,6 @@ private:
 	object_ptr<Ui::LinkButton> _cancel;
 	object_ptr<Ui::LinkButton> _retry;
 	object_ptr<Ui::LinkButton> _selectAll;
-	object_ptr<Ui::LinkButton> _downloadAll;
 	object_ptr<Ui::LinkButton> _downloadCancel;
 	object_ptr<Ui::LinkButton> _downloadRetry;
 	std::vector<base::unique_qptr<Ui::RoundButton>> _chips;
@@ -91,12 +89,12 @@ private:
 	ScanStatus _scanStatus;
 	BulkDownloadState _download;
 	bool _settingType = false;
+	bool _statusOnly = false;
 
 	rpl::event_stream<Type> _typeRequests;
 	rpl::event_stream<MediaFilter> _filterRequests;
 	rpl::event_stream<> _retryRequests;
 	rpl::event_stream<> _selectAllRequests;
-	rpl::event_stream<> _downloadAllRequests;
 	rpl::event_stream<> _cancelDownloadRequests;
 	rpl::event_stream<> _retryDownloadRequests;
 

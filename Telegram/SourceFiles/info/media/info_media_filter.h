@@ -38,6 +38,7 @@ struct MediaFilter {
 };
 
 [[nodiscard]] bool IsGridType(Type type);
+[[nodiscard]] bool IsDownloadType(Type type);
 
 [[nodiscard]] std::optional<crl::time> ParseDurationText(
 	const QString &text);

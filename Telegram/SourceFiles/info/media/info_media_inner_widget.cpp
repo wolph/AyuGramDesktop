@@ -66,6 +66,9 @@ InnerWidget::InnerWidget(
 	not_null<Controller*> controller)
 : RpWidget(parent)
 , _controller(controller)
+, _download(LookupBulkDownload(
+	&controller->session(),
+	BulkDownloadKeyFor(ScanKeyFor(controller))))
 , _empty(this)
 , _type(controller->section().mediaType()) {
 	_empty->heightValue(
@@ -248,8 +251,21 @@ void InnerWidget::setupFilterBar() {
 		this,
 		object_ptr<FilterBar>(this, _controller->parentController()));
 	const auto bar = _filterBar->entity();
-	_filterBar->toggleOn(FilterBarShownValue());
+	auto statusNeeded = _download->stateValue(
+	) | rpl::map([](const BulkDownloadState &state) {
+		return state.running || (state.failed > 0);
+	}) | rpl::distinct_until_changed();
+	_filterBar->toggleOn(rpl::combine(
+		FilterBarShownValue(),
+		std::move(statusNeeded)
+	) | rpl::map([](bool shown, bool statusNeeded) {
+		return shown || statusNeeded;
+	}));
 	_filterBar->finishAnimating();
+	FilterBarShownValue(
+	) | rpl::on_next([=](bool shown) {
+		bar->setStatusOnly(!shown);
+	}, bar->lifetime());
 	_filterBar->heightValue(
 	) | rpl::on_next([this] { refreshHeight(); }, _filterBar->lifetime());
 
@@ -287,18 +303,12 @@ void InnerWidget::setupFilterBar() {
 
 void InnerWidget::setupDownload() {
 	const auto bar = _filterBar->entity();
-	const auto download = LookupBulkDownload(
-		&_controller->session(),
-		BulkDownloadKeyFor(ScanKeyFor(_controller)));
+	const auto download = _download;
 	download->stateValue(
 	) | rpl::on_next([=](const BulkDownloadState &state) {
 		bar->setDownload(state);
 	}, bar->lifetime());
 
-	bar->downloadAllRequests(
-	) | rpl::on_next([=] {
-		chooseDownloadFolder();
-	}, bar->lifetime());
 	bar->cancelDownloadRequests(
 	) | rpl::on_next([=] {
 		crl::on_main(bar, [=] { download->cancel(); });
@@ -309,7 +319,21 @@ void InnerWidget::setupDownload() {
 	}, bar->lifetime());
 }
 
-void InnerWidget::chooseDownloadFolder() {
+bool InnerWidget::canDownloadAll() const {
+	return IsDownloadType(type()) && !_download->state().running;
+}
+
+void InnerWidget::requestDownloadAll() {
+	if (!canDownloadAll()) {
+		return;
+	}
+	chooseDownloadFolder([=](const QString &folder) {
+		showDownloadBox(folder);
+	});
+}
+
+void InnerWidget::chooseDownloadFolder(
+		Fn<void(const QString &folder)> chosen) {
 	auto &last = LastDownloadFolder();
 	const auto initial = last.isEmpty()
 		? DefaultDownloadFolder(&_controller->session())
@@ -323,7 +347,7 @@ void InnerWidget::chooseDownloadFolder() {
 				return;
 			}
 			LastDownloadFolder() = folder;
-			showDownloadBox(folder);
+			chosen(folder);
 		}));
 }
 
@@ -389,9 +413,7 @@ void InnerWidget::applyFilter(MediaFilter filter) {
 void InnerWidget::showDownloadBox(const QString &folder) {
 	const auto session = &_controller->session();
 	const auto key = ScanKeyFor(_controller);
-	const auto download = LookupBulkDownload(
-		session,
-		BulkDownloadKeyFor(key));
+	const auto download = _download;
 	_controller->parentController()->uiShow()->show(Box(
 		DownloadBox,
 		DownloadBoxArgs{

@@ -33,6 +33,7 @@ class EmptyWidget;
 class FilterBar;
 class MediaScan;
 class ScanProvider;
+class BulkDownload;
 
 class InnerWidget final : public Ui::RpWidget {
 public:
@@ -69,6 +70,8 @@ public:
 
 	[[nodiscard]] MediaFilter filter() const;
 	void applyFilter(MediaFilter filter);
+	[[nodiscard]] bool canDownloadAll() const;
+	void requestDownloadAll();
 	void showDownloadBox(const QString &folder);
 
 	~InnerWidget();
@@ -89,7 +92,7 @@ private:
 	void createTypeButtons();
 	void setupFilterBar();
 	void setupDownload();
-	void chooseDownloadFolder();
+	void chooseDownloadFolder(Fn<void(const QString &folder)> chosen);
 	void rebuildList();
 	void ensureScan();
 	void refreshScanStatus();
@@ -98,6 +101,7 @@ private:
 	object_ptr<ListWidget> setupList();
 
 	const not_null<Controller*> _controller;
+	const not_null<BulkDownload*> _download;
 
 	object_ptr<Ui::VerticalLayout> _otherTypes = { nullptr };
 	object_ptr<Ui::SlideWrap<FilterBar>> _filterBar = { nullptr };

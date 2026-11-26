@@ -202,6 +202,11 @@ void Widget::fillTopBarMenu(const Ui::Menu::MenuCallback &addAction) {
 			}, &st::menuIconSchedule);
 		}
 	}
+	if (_inner->canDownloadAll()) {
+		addAction(tr::ayu_MediaFilterDownloadAll(tr::now), [=] {
+			crl::on_main(this, [=] { _inner->requestDownloadAll(); });
+		}, &st::menuIconDownload);
+	}
 	const auto shown = FilterBarShown();
 	addAction(
 		(shown

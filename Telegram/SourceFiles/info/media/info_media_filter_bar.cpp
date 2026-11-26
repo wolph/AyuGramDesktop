@@ -58,7 +58,6 @@ FilterBar::FilterBar(
 , _cancel(this, tr::ayu_MediaFilterCancel(tr::now))
 , _retry(this, tr::ayu_MediaFilterRetry(tr::now))
 , _selectAll(this, tr::ayu_MediaFilterSelectAll(tr::now))
-, _downloadAll(this, tr::ayu_MediaFilterDownloadAll(tr::now))
 , _downloadCancel(this, tr::ayu_MediaFilterCancel(tr::now))
 , _downloadRetry(this, tr::ayu_MediaFilterDownloadRetry(tr::now)) {
 	_types->setObjectName(u"ayuMediaFilterTypes"_q);
@@ -67,7 +66,6 @@ FilterBar::FilterBar(
 	_cancel->setObjectName(u"ayuMediaFilterCancel"_q);
 	_retry->setObjectName(u"ayuMediaFilterRetry"_q);
 	_selectAll->setObjectName(u"ayuMediaFilterSelectAll"_q);
-	_downloadAll->setObjectName(u"ayuMediaFilterDownloadAll"_q);
 	_downloadCancel->setObjectName(u"ayuMediaFilterDownloadCancel"_q);
 	_downloadRetry->setObjectName(u"ayuMediaFilterDownloadRetry"_q);
 
@@ -100,10 +98,6 @@ FilterBar::FilterBar(
 	) | rpl::on_next([=](const QString &text) {
 		_selectAll->setText(text);
 	}, lifetime());
-	tr::ayu_MediaFilterDownloadAll(
-	) | rpl::on_next([=](const QString &text) {
-		_downloadAll->setText(text);
-	}, lifetime());
 	tr::ayu_MediaFilterCancel(
 	) | rpl::on_next([=](const QString &text) {
 		_downloadCancel->setText(text);
@@ -119,7 +113,6 @@ FilterBar::FilterBar(
 	});
 	_retry->setClickedCallback([=] { _retryRequests.fire({}); });
 	_selectAll->setClickedCallback([=] { _selectAllRequests.fire({}); });
-	_downloadAll->setClickedCallback([=] { _downloadAllRequests.fire({}); });
 	_downloadCancel->setClickedCallback([=] {
 		_cancelDownloadRequests.fire({});
 	});
@@ -176,6 +169,15 @@ void FilterBar::setDownload(BulkDownloadState state) {
 	resizeToWidth(width());
 }
 
+void FilterBar::setStatusOnly(bool statusOnly) {
+	if (_statusOnly == statusOnly) {
+		return;
+	}
+	_statusOnly = statusOnly;
+	refreshStatus();
+	resizeToWidth(width());
+}
+
 rpl::producer<Type> FilterBar::typeRequests() const {
 	return _typeRequests.events();
 }
@@ -190,10 +192,6 @@ rpl::producer<> FilterBar::retryRequests() const {
 
 rpl::producer<> FilterBar::selectAllRequests() const {
 	return _selectAllRequests.events();
-}
-
-rpl::producer<> FilterBar::downloadAllRequests() const {
-	return _downloadAllRequests.events();
 }
 
 rpl::producer<> FilterBar::cancelDownloadRequests() const {
@@ -334,15 +332,9 @@ QString FilterBar::downloadResultText() const {
 		QString::number(_download.failed));
 }
 
-bool FilterBar::downloadableType() const {
-	return (_type == Type::Photo)
-		|| (_type == Type::Video)
-		|| (_type == Type::PhotoVideo);
-}
-
 void FilterBar::refreshStatus() {
 	using State = MediaScan::State;
-	const auto active = _filter.active();
+	const auto active = !_statusOnly && _filter.active();
 	const auto state = active ? _scanStatus.state : State::Idle;
 	const auto running = _download.running;
 	const auto failed = !running && (_download.failed > 0);
@@ -350,7 +342,7 @@ void FilterBar::refreshStatus() {
 		if (running) {
 			return downloadProgressText();
 		}
-		const auto scan = scanStatusText();
+		const auto scan = _statusOnly ? QString() : scanStatusText();
 		if (!failed) {
 			return scan;
 		}
@@ -366,9 +358,6 @@ void FilterBar::refreshStatus() {
 	_cancel->setVisible(!running && active && state == State::Running);
 	_retry->setVisible(!running && active && state == State::Failed);
 	_selectAll->setVisible(matched);
-	_downloadAll->setVisible(!running
-		&& downloadableType()
-		&& (!active || matched));
 	_downloadCancel->setVisible(running);
 	_downloadRetry->setVisible(failed);
 }
@@ -400,21 +389,24 @@ int FilterBar::resizeGetHeight(int newWidth) {
 	const auto innerWidth = newWidth - padding.left() - padding.right();
 	auto top = padding.top();
 
-	const auto typesShown = IsGridType(_type);
+	const auto typesShown = !_statusOnly && IsGridType(_type);
 	_types->setVisible(typesShown);
-	auto rowHeight = _filterButton->height();
-	if (typesShown) {
-		_types->fitWidthToSections();
-		_types->moveToLeft(padding.left(), top);
-		rowHeight = std::max(rowHeight, _types->height());
+	_filterButton->setVisible(!_statusOnly);
+	if (!_statusOnly) {
+		auto rowHeight = _filterButton->height();
+		if (typesShown) {
+			_types->fitWidthToSections();
+			_types->moveToLeft(padding.left(), top);
+			rowHeight = std::max(rowHeight, _types->height());
+		}
+		_filterButton->moveToRight(
+			padding.right(),
+			top + (rowHeight - _filterButton->height()) / 2,
+			newWidth);
+		top += rowHeight;
 	}
-	_filterButton->moveToRight(
-		padding.right(),
-		top + (rowHeight - _filterButton->height()) / 2,
-		newWidth);
-	top += rowHeight;
 
-	const auto active = _filter.active();
+	const auto active = !_statusOnly && _filter.active();
 	for (const auto &chip : _chips) {
 		chip->setVisible(active);
 	}
@@ -426,7 +418,6 @@ int FilterBar::resizeGetHeight(int newWidth) {
 		_cancel.data(),
 		_retry.data(),
 		_selectAll.data(),
-		_downloadAll.data(),
 		_downloadCancel.data(),
 		_downloadRetry.data(),
 	};
@@ -437,7 +428,9 @@ int FilterBar::resizeGetHeight(int newWidth) {
 	if (!rowShown) {
 		return top + padding.bottom();
 	}
-	top += rowSkip;
+	if (!_statusOnly) {
+		top += rowSkip;
+	}
 	auto x = padding.left();
 	auto lineHeight = 0;
 	if (!_status->isHidden()) {
