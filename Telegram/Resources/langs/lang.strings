@@ -9074,6 +9074,16 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "ayu_MediaFilterDownloadSavedFailed" = "{saved} saved, {failed} failed";
 "ayu_MediaFilterDownloadRetry" = "Retry failed";
 "ayu_MediaFilterDownloadSelected" = "Download selected";
+"ayu_MediaFilterDownloadsTitle" = "Media downloads";
+"ayu_MediaFilterDownloadsEmpty" = "No media downloads";
+"ayu_MediaFilterDownloadsClear" = "Clear";
+"ayu_MediaFilterDownloadsRunning" = "{done} / {total} · {bytes_done} / {bytes_total}";
+"ayu_MediaFilterDownloadsTopic" = "{chat} · {topic}";
+"ayu_MediaFilterDownloadsBarChat" = "Media: {chat} · {done} / {total}";
+"ayu_MediaFilterDownloadsBarChats#one" = "Media: {count} chat · {done} / {total}";
+"ayu_MediaFilterDownloadsBarChats#other" = "Media: {count} chats · {done} / {total}";
+"ayu_MediaFilterDownloadsBarFailed#one" = "Media: {count} failed";
+"ayu_MediaFilterDownloadsBarFailed#other" = "Media: {count} failed";
 "ayu_MediaFilterShownFirst#one" = "showing the first {count}";
 "ayu_MediaFilterShownFirst#other" = "showing the first {count}";
 "ayu_MediaFilterSelectAll" = "Select all";

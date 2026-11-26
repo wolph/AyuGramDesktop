@@ -182,3 +182,25 @@ ayuMediaDownloadError: FlatLabel(ayuMediaDownloadLabel) {
 }
 ayuMediaDownloadSelectedIcon: icon {{ "menu/download", boxTitleCloseFg }};
 ayuMediaDownloadSelectedIconOver: icon {{ "menu/download", boxTitleCloseFgOver }};
+ayuMediaDownloadsBarHeight: 36px;
+ayuMediaDownloadsBarPadding: margins(16px, 0px, 16px, 0px);
+ayuMediaDownloadsBarFont: font(13px semibold);
+ayuMediaDownloadsBarProgress: 2px;
+ayuMediaDownloadsBarRipple: RippleAnimation(defaultRippleAnimation) {
+}
+ayuMediaDownloadsRowMargin: margins(24px, 6px, 24px, 6px);
+ayuMediaDownloadsRowSkip: 2px;
+ayuMediaDownloadsLinkSkip: 12px;
+ayuMediaDownloadsName: FlatLabel(defaultFlatLabel) {
+	textFg: windowBoldFg;
+	style: semiboldTextStyle;
+	maxHeight: 20px;
+}
+ayuMediaDownloadsStatus: FlatLabel(defaultFlatLabel) {
+	textFg: windowSubTextFg;
+	maxHeight: 20px;
+}
+ayuMediaDownloadsEmpty: FlatLabel(defaultFlatLabel) {
+	textFg: windowSubTextFg;
+}
+ayuMediaDownloadsEmptyMargin: margins(24px, 12px, 24px, 12px);
