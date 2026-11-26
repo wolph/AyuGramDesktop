@@ -137,6 +137,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 // AyuGram includes
 #include "ayu/utils/telegram_helpers.h"
+#include "info/media/info_media_download_box.h"
 #include "styles/style_ayu_icons.h"
 #include "ayu/ui/context_menu/context_menu.h"
 #include "ayu/features/forward/ayu_forward.h"
@@ -330,6 +331,7 @@ private:
 	void addDirectMessages();
 	void addToggleTopicClosed();
 	void addExportChat();
+	void addDownloadAllMedia();
 	void addTranslate();
 	void addReport();
 	void addNewContact();
@@ -1030,6 +1032,26 @@ void Filler::addExportChat() {
 		tr::lng_profile_export_chat(tr::now),
 		[=] { PeerMenuExportChat(navigation, peer); },
 		&st::menuIconExport);
+}
+
+void Filler::addDownloadAllMedia() {
+	if (!_thread) {
+		return;
+	}
+	const auto key = Info::Media::ScanKeyFor(
+		not_null<Data::Thread*>(_thread));
+	if (!Info::Media::CanDownloadAll(&_peer->session(), key)) {
+		return;
+	}
+	const auto navigation = _controller;
+	_addAction(
+		tr::ayu_MediaFilterDownloadAllMedia(tr::now),
+		[=] {
+			crl::on_main(navigation, [=] {
+				Info::Media::RequestDownloadAll(navigation, key, {});
+			});
+		},
+		&st::menuIconDownload);
 }
 
 void Filler::addTranslate() {
@@ -1892,6 +1914,7 @@ void Filler::fillHistoryActions() {
 	addViewDiscussion();
 	addDirectMessages();
 	addExportChat();
+	addDownloadAllMedia();
 	addTranslate();
 	addReport();
 	addClearHistory();
@@ -1921,6 +1944,7 @@ void Filler::fillProfileActions() {
 	addViewDiscussion();
 	addDirectMessages();
 	addExportChat();
+	addDownloadAllMedia();
 	addToggleNoForwards();
 	addToggleFolder();
 	addBlockUser();

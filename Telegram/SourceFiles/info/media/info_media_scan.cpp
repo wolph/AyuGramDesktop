@@ -7,6 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "info/media/info_media_scan.h"
 
+#include "data/data_chat.h"
 #include "data/data_document.h"
 #include "data/data_forum_topic.h"
 #include "data/data_media_types.h"
@@ -241,6 +242,19 @@ ScanKey ScanKeyFor(not_null<AbstractController*> controller) {
 		.monoforumPeerId = sublist ? sublist->sublistPeer()->id : PeerId(),
 		.migratedPeerId = (migrated && !topic) ? migrated->id : PeerId(),
 		.type = controller->section().mediaType(),
+	};
+}
+
+ScanKey ScanKeyFor(not_null<Data::Thread*> thread) {
+	const auto peer = thread->peer();
+	const auto topic = thread->asTopic();
+	const auto sublist = thread->asSublist();
+	const auto migrated = topic ? nullptr : peer->migrateFrom();
+	return ScanKey{
+		.peerId = peer->id,
+		.topicRootId = topic ? topic->rootId() : MsgId(),
+		.monoforumPeerId = sublist ? sublist->sublistPeer()->id : PeerId(),
+		.migratedPeerId = migrated ? migrated->id : PeerId(),
 	};
 }
 

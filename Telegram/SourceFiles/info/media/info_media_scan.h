@@ -18,6 +18,10 @@ namespace Main {
 class Session;
 } // namespace Main
 
+namespace Data {
+class Thread;
+} // namespace Data
+
 namespace Info {
 class AbstractController;
 } // namespace Info
@@ -104,6 +108,7 @@ private:
 };
 
 [[nodiscard]] ScanKey ScanKeyFor(not_null<AbstractController*> controller);
+[[nodiscard]] ScanKey ScanKeyFor(not_null<Data::Thread*> thread);
 
 [[nodiscard]] std::optional<ScanEntry> ScanEntryFor(
 	not_null<const HistoryItem*> item);

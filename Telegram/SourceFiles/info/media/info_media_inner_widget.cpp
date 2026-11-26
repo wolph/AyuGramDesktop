@@ -42,26 +42,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 namespace Info {
 namespace Media {
-namespace {
-
-[[nodiscard]] QString &LastDownloadFolder() {
-	static auto result = QString();
-	return result;
-}
-
-[[nodiscard]] QString DefaultDownloadFolder(
-		not_null<Main::Session*> session) {
-	const auto path = Core::App().settings().downloadPath();
-	if (path.isEmpty()) {
-		return File::DefaultDownloadPath(session);
-	} else if (path == FileDialog::Tmp()) {
-		return session->local().tempDirectory();
-	}
-	return path;
-}
-
-} // namespace
-
 InnerWidget::InnerWidget(
 	QWidget *parent,
 	not_null<Controller*> controller)
@@ -343,21 +323,7 @@ void InnerWidget::requestDownloadAll() {
 
 void InnerWidget::chooseDownloadFolder(
 		Fn<void(const QString &folder)> chosen) {
-	auto &last = LastDownloadFolder();
-	const auto initial = last.isEmpty()
-		? DefaultDownloadFolder(&_controller->session())
-		: last;
-	FileDialog::GetFolder(
-		this,
-		tr::ayu_MediaFilterDownloadTitle(tr::now),
-		initial,
-		crl::guard(this, [=](QString &&folder) {
-			if (folder.isEmpty()) {
-				return;
-			}
-			LastDownloadFolder() = folder;
-			chosen(folder);
-		}));
+	ChooseDownloadFolder(this, &_controller->session(), std::move(chosen));
 }
 
 void InnerWidget::ensureScan() {
@@ -420,20 +386,11 @@ void InnerWidget::applyFilter(MediaFilter filter) {
 }
 
 void InnerWidget::showDownloadBox(const QString &folder) {
-	const auto session = &_controller->session();
-	const auto key = ScanKeyFor(_controller);
-	const auto download = _download;
-	_controller->parentController()->uiShow()->show(Box(
-		DownloadBox,
-		DownloadBoxArgs{
-			.session = session,
-			.key = key,
-			.filter = _filter.current(),
-			.folder = folder,
-			.confirmed = [=](std::vector<ScanEntry> entries) {
-				download->start(std::move(entries), folder);
-			},
-		}));
+	ShowDownloadBox(
+		_controller->parentController(),
+		ScanKeyFor(_controller),
+		_filter.current(),
+		folder);
 }
 
 void InnerWidget::requestDownloadSelected() {

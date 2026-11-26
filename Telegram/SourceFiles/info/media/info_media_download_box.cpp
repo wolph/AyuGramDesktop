@@ -7,9 +7,15 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "info/media/info_media_download_box.h"
 
+#include "core/application.h"
+#include "core/core_settings.h"
+#include "core/file_utilities.h"
 #include "info/media/info_media_bulk_download.h"
 #include "info/media/info_media_scan_provider.h"
 #include "lang/lang_keys.h"
+#include "main/main_session.h"
+#include "mainwindow.h"
+#include "storage/storage_account.h"
 #include "ui/layers/generic_box.h"
 #include "ui/text/format_values.h"
 #include "ui/widgets/buttons.h"
@@ -17,6 +23,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/widgets/labels.h"
 #include "ui/wrap/slide_wrap.h"
 #include "ui/wrap/vertical_layout.h"
+#include "window/window_session_controller.h"
 
 #include "styles/style_ayu_styles.h"
 #include "styles/style_layers.h"
@@ -25,6 +32,22 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 namespace Info::Media {
 namespace {
+
+[[nodiscard]] QString &LastDownloadFolder() {
+	static auto result = QString();
+	return result;
+}
+
+[[nodiscard]] QString DefaultDownloadFolder(
+		not_null<Main::Session*> session) {
+	const auto path = Core::App().settings().downloadPath();
+	if (path.isEmpty()) {
+		return File::DefaultDownloadPath(session);
+	} else if (path == FileDialog::Tmp()) {
+		return session->local().tempDirectory();
+	}
+	return path;
+}
 
 struct TypeRow {
 	Type type = Type::Photo;
@@ -250,6 +273,75 @@ void DownloadBox(not_null<Ui::GenericBox*> box, DownloadBoxArgs &&args) {
 	) | rpl::on_next([=](const BulkDownloadState &) {
 		refresh();
 	}, box->lifetime());
+}
+
+void ChooseDownloadFolder(
+		not_null<QWidget*> parent,
+		not_null<Main::Session*> session,
+		Fn<void(const QString &folder)> chosen) {
+	auto &last = LastDownloadFolder();
+	const auto initial = last.isEmpty()
+		? DefaultDownloadFolder(session)
+		: last;
+	FileDialog::GetFolder(
+		parent.get(),
+		tr::ayu_MediaFilterDownloadTitle(tr::now),
+		initial,
+		crl::guard(parent.get(), [=](QString &&folder) {
+			if (folder.isEmpty()) {
+				return;
+			}
+			LastDownloadFolder() = folder;
+			chosen(folder);
+		}));
+}
+
+bool CanDownloadAll(
+		not_null<Main::Session*> session,
+		const ScanKey &key) {
+	const auto download = LookupBulkDownload(
+		session,
+		BulkDownloadKeyFor(key));
+	return !download->state().running;
+}
+
+void ShowDownloadBox(
+		not_null<Window::SessionController*> controller,
+		const ScanKey &key,
+		const MediaFilter &filter,
+		const QString &folder) {
+	const auto session = &controller->session();
+	const auto download = LookupBulkDownload(
+		session,
+		BulkDownloadKeyFor(key));
+	controller->uiShow()->show(Box(
+		DownloadBox,
+		DownloadBoxArgs{
+			.session = session,
+			.key = key,
+			.filter = filter,
+			.folder = folder,
+			.confirmed = [=](std::vector<ScanEntry> entries) {
+				download->start(std::move(entries), folder);
+			},
+		}));
+}
+
+void RequestDownloadAll(
+		not_null<Window::SessionController*> controller,
+		const ScanKey &key,
+		const MediaFilter &filter) {
+	const auto session = &controller->session();
+	if (!CanDownloadAll(session, key)) {
+		return;
+	}
+	const auto weak = base::make_weak(controller);
+	const auto chosen = [=](const QString &folder) {
+		if (const auto strong = weak.get()) {
+			ShowDownloadBox(strong, key, filter, folder);
+		}
+	};
+	ChooseDownloadFolder(controller->widget(), session, chosen);
 }
 
 } // namespace Info::Media

@@ -9056,6 +9056,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "ayu_MediaFilterAnyDuration" = "any duration";
 "ayu_MediaFilterRange" = "{from} – {till}";
 "ayu_MediaFilterDownloadAll" = "Download all";
+"ayu_MediaFilterDownloadAllMedia" = "Download all media";
 "ayu_MediaFilterDownloadTitle" = "Download media";
 "ayu_MediaFilterDownloadPhotos" = "Photos";
 "ayu_MediaFilterDownloadVideos" = "Videos";

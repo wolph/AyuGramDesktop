@@ -18,6 +18,10 @@ namespace Main {
 class Session;
 } // namespace Main
 
+namespace Window {
+class SessionController;
+} // namespace Window
+
 namespace Info::Media {
 
 struct DownloadBoxArgs {
@@ -29,5 +33,23 @@ struct DownloadBoxArgs {
 };
 
 void DownloadBox(not_null<Ui::GenericBox*> box, DownloadBoxArgs &&args);
+
+void ChooseDownloadFolder(
+	not_null<QWidget*> parent,
+	not_null<Main::Session*> session,
+	Fn<void(const QString &folder)> chosen);
+
+[[nodiscard]] bool CanDownloadAll(
+	not_null<Main::Session*> session,
+	const ScanKey &key);
+void ShowDownloadBox(
+	not_null<Window::SessionController*> controller,
+	const ScanKey &key,
+	const MediaFilter &filter,
+	const QString &folder);
+void RequestDownloadAll(
+	not_null<Window::SessionController*> controller,
+	const ScanKey &key,
+	const MediaFilter &filter);
 
 } // namespace Info::Media
