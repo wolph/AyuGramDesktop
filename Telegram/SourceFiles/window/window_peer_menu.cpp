@@ -1041,9 +1041,8 @@ void Filler::addDownloadAllMedia() {
 	}
 	const auto key = Info::Media::ScanKeyFor(
 		not_null<Data::Thread*>(_thread));
-	if (!Info::Media::CanDownloadAll(&_peer->session(), key)) {
 	const auto navigation = _controller;
-		return;
+	if (!Info::Media::CanDownloadAll(&_peer->session(), key)) {
 		_addAction(
 			tr::ayu_MediaFilterDownloadsTitle(tr::now),
 			[=] {
@@ -1051,6 +1050,7 @@ void Filler::addDownloadAllMedia() {
 					Box(Info::Media::BulkDownloadsBox, navigation));
 			},
 			&st::menuIconDownload);
+		return;
 	}
 	_addAction(
 		tr::ayu_MediaFilterDownloadAllMedia(tr::now),

@@ -1344,6 +1344,10 @@ PRIVATE
     info/media/info_media_common.h
     info/media/info_media_download_box.cpp
     info/media/info_media_download_box.h
+    info/media/info_media_downloads_bar.cpp
+    info/media/info_media_downloads_bar.h
+    info/media/info_media_downloads_box.cpp
+    info/media/info_media_downloads_box.h
     info/media/info_media_empty_widget.cpp
     info/media/info_media_empty_widget.h
     info/media/info_media_filter.cpp
@@ -1352,10 +1356,6 @@ PRIVATE
     info/media/info_media_filter_bar.h
     info/media/info_media_filter_box.cpp
     info/media/info_media_filter_box.h
-    info/media/info_media_downloads_bar.cpp
-    info/media/info_media_downloads_bar.h
-    info/media/info_media_downloads_box.cpp
-    info/media/info_media_downloads_box.h
     info/media/info_media_grid_zoom.cpp
     info/media/info_media_grid_zoom.h
     info/media/info_media_inner_widget.cpp
