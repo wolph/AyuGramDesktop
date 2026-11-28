@@ -219,6 +219,8 @@ set(ayugram_files
         ayu/features/dead_chats/dead_chats.h
         ayu/features/dead_chats/dead_chats_scan.cpp
         ayu/features/dead_chats/dead_chats_scan.h
+        ayu/features/dead_chats/dead_chats_leave.cpp
+        ayu/features/dead_chats/dead_chats_leave.h
         ayu/features/message_shot/message_shot.cpp
         ayu/features/message_shot/message_shot.h
         ayu/features/message_shot/message_shot_theme_state.cpp
