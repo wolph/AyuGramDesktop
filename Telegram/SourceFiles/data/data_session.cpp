@@ -94,6 +94,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 // AyuGram includes
 #include "ayu/ayu_settings.h"
 #include "ayu/data/messages_storage.h"
+#include "ayu/features/dead_chats/dead_chats.h"
 #include "ayu/features/filters/filters_controller.h"
 #include "ayu/utils/telegram_helpers.h"
 
@@ -1007,7 +1008,11 @@ not_null<PeerData*> Session::processChat(const MTPChat &data) {
 			channel->date = data.vdate().v;
 			channel->setUnavailableReasons(Data::UnavailableReason::Extract(
 				data.vrestriction_reason()));
+			channel->setAyuRestrictionReasons(
+				AyuFeatures::DeadChats::ExtractAllPlatformReasons(
+					data.vrestriction_reason()));
 		}
+		channel->setAyuForbiddenUntil(0);
 
 		{
 			const auto newUsername = qs(data.vusername().value_or_empty());
@@ -1189,6 +1194,7 @@ not_null<PeerData*> Session::processChat(const MTPChat &data) {
 		}
 		channel->date = 0;
 		channel->setMembersCount(0);
+		channel->setAyuForbiddenUntil(data.vuntil_date().value_or_empty());
 
 		if (wasInChannel != channel->amIn()) {
 			flags |= UpdateFlag::ChannelAmIn;

@@ -715,6 +715,24 @@ void ChannelData::setUnavailableReasonsList(
 	_unavailableReasons = std::move(reasons);
 }
 
+void ChannelData::setAyuRestrictionReasons(
+		std::vector<Data::UnavailableReason> &&reasons) {
+	_ayuRestrictionReasons = std::move(reasons);
+}
+
+auto ChannelData::ayuRestrictionReasons() const
+-> const std::vector<Data::UnavailableReason> & {
+	return _ayuRestrictionReasons;
+}
+
+void ChannelData::setAyuForbiddenUntil(TimeId until) {
+	_ayuForbiddenUntil = until;
+}
+
+TimeId ChannelData::ayuForbiddenUntil() const {
+	return _ayuForbiddenUntil;
+}
+
 void ChannelData::setAvailableMinId(MsgId availableMinId) {
 	if (_availableMinId != availableMinId) {
 		_availableMinId = availableMinId;

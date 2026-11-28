@@ -9091,3 +9091,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "ayu_MediaFilterShownFirst#one" = "showing the first {count}";
 "ayu_MediaFilterShownFirst#other" = "showing the first {count}";
 "ayu_MediaFilterSelectAll" = "Select all";
+"ayu_DeadChatsReasonForbidden" = "Deleted or no access";
+"ayu_DeadChatsReasonDeactivated" = "Deactivated";
+"ayu_DeadChatsReasonRestricted" = "Blocked by Telegram";
+"ayu_DeadChatsReasonUnavailable" = "Unavailable";

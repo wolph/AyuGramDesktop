@@ -596,6 +596,13 @@ public:
 	TimeId inviteDate = 0;
 	bool inviteViaRequest = false;
 
+	void setAyuRestrictionReasons(
+		std::vector<Data::UnavailableReason> &&reasons);
+	[[nodiscard]] auto ayuRestrictionReasons() const
+	-> const std::vector<Data::UnavailableReason> &;
+	void setAyuForbiddenUntil(TimeId until);
+	[[nodiscard]] TimeId ayuForbiddenUntil() const;
+
 private:
 	struct InvitePeek {
 		QString hash;
@@ -627,6 +634,8 @@ private:
 	TimeId _subscriptionUntilDate = 0;
 
 	std::vector<Data::UnavailableReason> _unavailableReasons;
+	std::vector<Data::UnavailableReason> _ayuRestrictionReasons;
+	TimeId _ayuForbiddenUntil = 0;
 	std::unique_ptr<InvitePeek> _invitePeek;
 	QString _inviteLink;
 
