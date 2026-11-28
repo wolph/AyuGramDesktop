@@ -988,6 +988,10 @@ void SetupAccountsWrap(
 				session,
 				window->uiShow(),
 				addAction);
+			Window::MenuAddLeaveDeadChatsAction(
+				session,
+				window->uiShow(),
+				addAction);
 		}
 
 		if (!isActive) {

@@ -96,6 +96,11 @@ void MenuAddMarkAsReadAllChatsAction(
 	std::shared_ptr<Ui::Show> show,
 	const PeerMenuCallback &addAction);
 
+void MenuAddLeaveDeadChatsAction(
+	not_null<Main::Session*> session,
+	std::shared_ptr<Ui::Show> show,
+	const PeerMenuCallback &addAction);
+
 void MenuAddMarkAsReadChatListAction(
 	not_null<Window::SessionController*> controller,
 	Fn<not_null<Dialogs::MainList*>()> &&list,

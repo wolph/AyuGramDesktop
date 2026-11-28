@@ -142,6 +142,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "styles/style_ayu_icons.h"
 #include "ayu/ui/context_menu/context_menu.h"
 #include "ayu/features/forward/ayu_forward.h"
+#include "ayu/ui/boxes/dead_chats_box.h"
 
 
 namespace Window {
@@ -4061,6 +4062,26 @@ void MenuAddMarkAsReadAllChatsAction(
 		tr::lng_context_mark_read_all(tr::now),
 		std::move(callback),
 		&st::menuIconMarkRead);
+}
+
+void MenuAddLeaveDeadChatsAction(
+		not_null<Main::Session*> session,
+		std::shared_ptr<Ui::Show> show,
+		const PeerMenuCallback &addAction) {
+	using namespace AyuFeatures::DeadChats;
+	auto callback = [=] {
+		if (LookupLeaveQueue(session)->running()) {
+			show->showToast(tr::ayu_DeadChatsBusy(tr::now));
+			return;
+		}
+		show->show(
+			Box(DeadChatsBox, BoxArgs{ .session = session, .show = show }),
+			Ui::LayerOption::CloseOther);
+	};
+	addAction(
+		tr::ayu_DeadChatsTitle(tr::now),
+		std::move(callback),
+		&st::menuIconLeave);
 }
 
 void MenuAddMarkAsReadChatListAction(

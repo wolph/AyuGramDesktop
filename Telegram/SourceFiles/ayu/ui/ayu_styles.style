@@ -204,3 +204,33 @@ ayuMediaDownloadsEmpty: FlatLabel(defaultFlatLabel) {
 	textFg: windowSubTextFg;
 }
 ayuMediaDownloadsEmptyMargin: margins(24px, 12px, 24px, 12px);
+
+ayuDeadChatsLabelMargin: margins(24px, 8px, 24px, 8px);
+ayuDeadChatsLabel: FlatLabel(defaultFlatLabel) {
+	minWidth: 256px;
+	textFg: windowSubTextFg;
+}
+ayuDeadChatsRowHeight: 52px;
+ayuDeadChatsCheckbox: Checkbox(defaultCheckbox) {
+	margin: margins(0px, 0px, 0px, 0px);
+	checkPosition: point(24px, 0px);
+}
+ayuDeadChatsUserpic: UserpicButton(defaultUserpicButton) {
+	size: size(36px, 36px);
+	photoSize: 36px;
+}
+ayuDeadChatsUserpicLeft: 60px;
+ayuDeadChatsTextLeft: 108px;
+ayuDeadChatsTextRight: 24px;
+ayuDeadChatsNameTop: 7px;
+ayuDeadChatsStatusTop: 27px;
+ayuDeadChatsRowName: FlatLabel(defaultFlatLabel) {
+	maxHeight: 20px;
+	style: TextStyle(defaultTextStyle) {
+		font: font(13px semibold);
+	}
+}
+ayuDeadChatsRowStatus: FlatLabel(defaultFlatLabel) {
+	textFg: windowSubTextFg;
+	maxHeight: 18px;
+}

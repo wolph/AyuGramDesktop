@@ -9095,3 +9095,14 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "ayu_DeadChatsReasonDeactivated" = "Deactivated";
 "ayu_DeadChatsReasonRestricted" = "Blocked by Telegram";
 "ayu_DeadChatsReasonUnavailable" = "Unavailable";
+"ayu_DeadChatsNotChecked#one" = "{count} group could not be checked.";
+"ayu_DeadChatsNotChecked#other" = "{count} groups could not be checked.";
+"ayu_DeadChatsLeave#one" = "Leave {count}";
+"ayu_DeadChatsLeave#other" = "Leave {count}";
+"ayu_DeadChatsLeft#one" = "Left {count} group";
+"ayu_DeadChatsLeft#other" = "Left {count} groups";
+"ayu_DeadChatsLeftFailed" = "Left {left}, {failed} failed";
+"ayu_DeadChatsBusy" = "Still leaving groups from the last run.";
+"ayu_DeadChatsChecking" = "Checking {done} / {total}";
+"ayu_DeadChatsEmpty" = "No dead groups found.";
+"ayu_DeadChatsTitle" = "Leave dead groups";
