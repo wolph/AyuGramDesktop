@@ -17,6 +17,10 @@ namespace Main {
 class Session;
 } // namespace Main
 
+namespace Dialogs {
+class MainList;
+} // namespace Dialogs
+
 namespace AyuFeatures::DeadChats {
 
 struct ScanState {
@@ -32,9 +36,14 @@ using Fetch = Fn<void(
 	Fn<void()> done,
 	Fn<void(QString)> fail)>;
 
+using ListSource = Fn<not_null<Dialogs::MainList*>()>;
+
 class Scan final : public base::has_weak_ptr {
 public:
-	explicit Scan(not_null<Main::Session*> session, Fetch fetch = nullptr);
+	explicit Scan(
+		not_null<Main::Session*> session,
+		Fetch fetch = nullptr,
+		ListSource list = nullptr);
 
 	void start();
 	void startWith(std::vector<not_null<PeerData*>> candidates);
@@ -58,6 +67,7 @@ private:
 
 	const not_null<Main::Session*> _session;
 	const Fetch _fetch;
+	const ListSource _list;
 	MTP::Sender _api;
 	rpl::variable<ScanState> _state;
 	base::flat_map<not_null<PeerData*>, Probe> _probes;
@@ -72,5 +82,7 @@ private:
 
 [[nodiscard]] std::vector<not_null<PeerData*>> CollectCandidates(
 	not_null<Main::Session*> session);
+[[nodiscard]] std::vector<not_null<PeerData*>> CollectCandidates(
+	not_null<Dialogs::MainList*> list);
 
 } // namespace AyuFeatures::DeadChats

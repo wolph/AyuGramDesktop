@@ -290,7 +290,10 @@ void DeadChatsBox(not_null<Ui::GenericBox*> box, BoxArgs &&args) {
 		? std::move(args.confirmed)
 		: LeaveConfirmed(args.session, args.show);
 	const auto state = box->lifetime().make_state<State>();
-	state->scan = std::make_unique<Scan>(args.session, std::move(args.fetch));
+	state->scan = std::make_unique<Scan>(
+		args.session,
+		std::move(args.fetch),
+		std::move(args.list));
 	const auto labels = AddLabels(box, state->scan.get());
 	const auto list = box->addRow(
 		object_ptr<Ui::VerticalLayout>(box),

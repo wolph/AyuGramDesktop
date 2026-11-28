@@ -74,12 +74,26 @@ void LeaveChat(
 	}).send();
 }
 
+void DeleteUserChat(
+		not_null<Main::Session*> session,
+		not_null<UserData*> user,
+		Fn<void(bool ok)> done) {
+	if (!user->isInaccessible()) {
+		done(false);
+		return;
+	}
+	session->api().deleteConversation(user, false);
+	done(true);
+}
+
 [[nodiscard]] LeaveOne DefaultLeaveOne(not_null<Main::Session*> session) {
 	return [=](not_null<PeerData*> peer, Fn<void(bool ok)> done) {
 		if (const auto channel = peer->asChannel()) {
 			LeaveChannel(session, channel, std::move(done));
 		} else if (const auto chat = peer->asChat()) {
 			LeaveChat(session, chat, std::move(done));
+		} else if (const auto user = peer->asUser()) {
+			DeleteUserChat(session, user, std::move(done));
 		} else {
 			done(false);
 		}

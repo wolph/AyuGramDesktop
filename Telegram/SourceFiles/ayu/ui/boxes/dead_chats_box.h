@@ -24,6 +24,7 @@ struct BoxArgs {
 	not_null<Main::Session*> session;
 	std::shared_ptr<Ui::Show> show;
 	Fetch fetch;
+	ListSource list;
 	Fn<void(std::vector<not_null<PeerData*>>)> confirmed;
 };
 

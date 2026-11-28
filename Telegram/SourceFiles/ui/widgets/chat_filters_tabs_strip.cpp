@@ -93,6 +93,11 @@ void ShowMenu(
 			controller,
 			[=] { return session->data().chatsFilters().chatsList(id); },
 			addAction);
+		Window::MenuAddLeaveDeadChatsAction(
+			session,
+			controller->uiShow(),
+			addAction,
+			[=] { return session->data().chatsFilters().chatsList(id); });
 
 		auto showRemoveBox = [=] {
 			state->removeApi.request(base::make_weak(parent), controller, id);
@@ -114,6 +119,11 @@ void ShowMenu(
 			[=] { return session->data().chatsList(); },
 			addAction,
 			std::move(customUnreadState));
+		Window::MenuAddLeaveDeadChatsAction(
+			session,
+			controller->uiShow(),
+			addAction,
+			[=] { return session->data().chatsList(); });
 
 		auto openFiltersSettings = [=] {
 			const auto filters = &session->data().chatsFilters();

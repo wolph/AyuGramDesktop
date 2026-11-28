@@ -787,6 +787,14 @@ void FiltersMenu::showMenu(QPoint position, FilterId id) {
 			_session,
 			std::move(filteredChats),
 			addAction);
+		Window::MenuAddLeaveDeadChatsAction(
+			&_session->session(),
+			_session->uiShow(),
+			addAction,
+			[=] {
+				return _session->session().data().chatsFilters().chatsList(
+					id);
+			});
 
 		addAction({
 			.text = tr::lng_filters_context_remove(tr::now),
@@ -808,6 +816,11 @@ void FiltersMenu::showMenu(QPoint position, FilterId id) {
 			[=] { return _session->session().data().chatsList(); },
 			addAction,
 			std::move(customUnreadState));
+		Window::MenuAddLeaveDeadChatsAction(
+			&_session->session(),
+			_session->uiShow(),
+			addAction,
+			[=] { return _session->session().data().chatsList(); });
 
 		addAction(
 			tr::lng_filters_setup_menu(tr::now),

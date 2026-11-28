@@ -13,6 +13,7 @@
 #include "data/data_chat.h"
 #include "data/data_folder.h"
 #include "data/data_session.h"
+#include "data/data_user.h"
 #include "dialogs/dialogs_indexed_list.h"
 #include "dialogs/dialogs_main_list.h"
 #include "dialogs/dialogs_row.h"
@@ -34,7 +35,9 @@ constexpr auto kBatchSize = 100;
 [[nodiscard]] bool IsCandidate(not_null<PeerData*> peer) {
 	const auto chat = peer->asChat();
 	const auto channel = peer->asChannel();
-	if (!chat && !channel) {
+	if (const auto user = peer->asUser()) {
+		return user->isInaccessible();
+	} else if (!chat && !channel) {
 		return false;
 	}
 	return !peer->isMonoforum()
@@ -63,7 +66,8 @@ void AppendList(
 	for (const auto channels : { true, false }) {
 		auto current = std::vector<not_null<PeerData*>>();
 		for (const auto &peer : peers) {
-			if ((peer->asChannel() != nullptr) != channels) {
+			if (peer->isUser()
+				|| (peer->asChannel() != nullptr) != channels) {
 				continue;
 			}
 			current.push_back(peer);
@@ -93,9 +97,21 @@ std::vector<not_null<PeerData*>> CollectCandidates(
 	return result;
 }
 
-Scan::Scan(not_null<Main::Session*> session, Fetch fetch)
+std::vector<not_null<PeerData*>> CollectCandidates(
+		not_null<Dialogs::MainList*> list) {
+	auto result = std::vector<not_null<PeerData*>>();
+	auto seen = base::flat_set<not_null<PeerData*>>();
+	AppendList(list, result, seen);
+	return result;
+}
+
+Scan::Scan(
+	not_null<Main::Session*> session,
+	Fetch fetch,
+	ListSource list)
 : _session(session)
 , _fetch(std::move(fetch))
+, _list(std::move(list))
 , _api(&session->mtp()) {
 }
 
@@ -136,7 +152,9 @@ void Scan::checkListsLoaded() {
 	}
 	if (!pending) {
 		_loading = false;
-		startWith(CollectCandidates(_session));
+		startWith(_list
+			? CollectCandidates(_list())
+			: CollectCandidates(_session));
 	}
 }
 
@@ -150,6 +168,11 @@ void Scan::startWith(std::vector<not_null<PeerData*>> candidates) {
 	_probes.clear();
 	_queue.clear();
 	_state = ScanState{ .total = int(_candidates.size()) };
+	for (const auto &peer : _candidates) {
+		if (peer->isUser()) {
+			_probes[peer] = Probe::Refreshed;
+		}
+	}
 	for (auto &batch : SplitIntoBatches(_candidates)) {
 		_queue.push_back(std::move(batch));
 	}

@@ -16,6 +16,7 @@ enum class Reason {
 	Deactivated,
 	Restricted,
 	Unavailable,
+	DeletedAccount,
 };
 
 enum class Probe {
@@ -30,6 +31,7 @@ struct Facts {
 	bool forbidden = false;
 	bool temporaryBan = false;
 	bool deactivated = false;
+	bool deletedAccount = false;
 	QString restrictionText;
 	Probe probe = Probe::NotChecked;
 };

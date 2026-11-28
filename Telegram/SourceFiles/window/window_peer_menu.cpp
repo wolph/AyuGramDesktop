@@ -2005,6 +2005,11 @@ void Filler::fillArchiveActions() {
 		_addAction(tr::lng_dlg_filter(tr::now), [=] {
 			controller->searchInChat(folder);
 		}, &st::menuIconSearch);
+		MenuAddLeaveDeadChatsAction(
+			&controller->session(),
+			controller->uiShow(),
+			_addAction,
+			[=] { return folder->chatsList(); });
 	} else {
 		addNewWindow();
 
@@ -2043,6 +2048,11 @@ void Filler::fillArchiveActions() {
 			controller,
 			[folder = _folder] { return folder->chatsList(); },
 			_addAction);
+		MenuAddLeaveDeadChatsAction(
+			&controller->session(),
+			controller->uiShow(),
+			_addAction,
+			[folder = _folder] { return folder->chatsList(); });
 	}
 
 	_addAction({ .isSeparator = true });
@@ -4067,7 +4077,8 @@ void MenuAddMarkAsReadAllChatsAction(
 void MenuAddLeaveDeadChatsAction(
 		not_null<Main::Session*> session,
 		std::shared_ptr<Ui::Show> show,
-		const PeerMenuCallback &addAction) {
+		const PeerMenuCallback &addAction,
+		Fn<not_null<Dialogs::MainList*>()> list) {
 	using namespace AyuFeatures::DeadChats;
 	auto callback = [=] {
 		if (LookupLeaveQueue(session)->running()) {
@@ -4075,7 +4086,11 @@ void MenuAddLeaveDeadChatsAction(
 			return;
 		}
 		show->show(
-			Box(DeadChatsBox, BoxArgs{ .session = session, .show = show }),
+			Box(DeadChatsBox, BoxArgs{
+				.session = session,
+				.show = show,
+				.list = list,
+			}),
 			Ui::LayerOption::CloseOther);
 	};
 	addAction(

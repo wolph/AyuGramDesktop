@@ -9,6 +9,7 @@
 
 #include "data/data_channel.h"
 #include "data/data_chat.h"
+#include "data/data_user.h"
 #include "lang/lang_keys.h"
 
 namespace AyuFeatures::DeadChats {
@@ -33,7 +34,9 @@ std::vector<Data::UnavailableReason> ExtractAllPlatformReasons(
 }
 
 Reason Classify(const Facts &facts) {
-	if (!facts.group
+	if (facts.deletedAccount) {
+		return Reason::DeletedAccount;
+	} else if (!facts.group
 		|| facts.creator
 		|| facts.probe == Probe::NotChecked
 		|| facts.temporaryBan) {
@@ -54,6 +57,8 @@ Facts FactsFor(not_null<PeerData*> peer, Probe probe) {
 	auto result = Facts{ .probe = probe };
 	const auto chat = peer->asChat();
 	const auto channel = peer->asChannel();
+	const auto user = peer->asUser();
+	result.deletedAccount = user && user->isInaccessible();
 	result.group = (chat || channel) && !peer->isMonoforum();
 	if (chat) {
 		result.creator = chat->amCreator();
@@ -85,6 +90,8 @@ QString ReasonText(Reason reason, const Facts &facts) {
 		return facts.restrictionText;
 	case Reason::Unavailable:
 		return tr::ayu_DeadChatsReasonUnavailable(tr::now);
+	case Reason::DeletedAccount:
+		return tr::ayu_DeadChatsReasonDeletedAccount(tr::now);
 	case Reason::None:
 		break;
 	}
