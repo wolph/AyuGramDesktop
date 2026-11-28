@@ -29,7 +29,6 @@ struct DownloadBoxArgs {
 	ScanKey key;
 	MediaFilter filter;
 	QString folder;
-	std::optional<Type> only;
 	Fn<void(std::vector<ScanEntry>)> confirmed;
 };
 

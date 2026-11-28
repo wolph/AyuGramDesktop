@@ -9070,6 +9070,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "ayu_MediaFilterDownloadNoSpace" = "Not enough free space: {free} available.";
 "ayu_MediaFilterDownloadNoWrite" = "This folder cannot be written to.";
 "ayu_MediaFilterDownloadStart" = "Download";
+"ayu_MediaFilterDownloadWaitScan" = "Scanning the chat. The download starts when the scan is done.";
+"ayu_MediaFilterDownloadNothing" = "Nothing to download.";
 "ayu_MediaFilterDownloadProgress" = "Downloading {done} / {total} · {bytes_done} / {bytes_total}";
 "ayu_MediaFilterDownloadSaved#one" = "{count} file saved";
 "ayu_MediaFilterDownloadSaved#other" = "{count} files saved";

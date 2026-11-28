@@ -18,6 +18,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "storage/storage_account.h"
 #include "ui/layers/generic_box.h"
 #include "ui/text/format_values.h"
+#include "ui/toast/toast.h"
 #include "ui/widgets/buttons.h"
 #include "ui/widgets/checkbox.h"
 #include "ui/widgets/labels.h"
@@ -139,6 +140,79 @@ struct Selection {
 	return result;
 }
 
+void StartScanned(
+		not_null<MediaScan*> scan,
+		not_null<BulkDownload*> download,
+		std::shared_ptr<Ui::Show> show,
+		const MediaFilter &filter,
+		const QString &folder,
+		Type type) {
+	if (scan->state() != MediaScan::State::Done) {
+		show->showToast(tr::ayu_MediaFilterFailed(tr::now));
+		return;
+	} else if (download->state().running) {
+		return;
+	}
+	auto entries = FilterEntries(scan->entries(), filter, type);
+	auto bytes = int64(0);
+	for (const auto &entry : entries) {
+		bytes += entry.size;
+	}
+	const auto available = QStorageInfo(folder).bytesAvailable();
+	if (entries.empty()) {
+		show->showToast(tr::ayu_MediaFilterDownloadNothing(tr::now));
+		return;
+	} else if (available <= bytes) {
+		show->showToast(tr::ayu_MediaFilterDownloadNoSpace(
+			tr::now,
+			lt_free,
+			Ui::FormatSizeText(std::max(available, int64(0)))));
+		return;
+	}
+	ranges::stable_sort(entries, ranges::less(), &ScanEntry::date);
+	download->start(std::move(entries), folder);
+}
+
+void StartDownloadOf(
+		not_null<Window::SessionController*> controller,
+		const ScanKey &key,
+		const MediaFilter &filter,
+		const QString &folder,
+		Type type) {
+	const auto session = &controller->session();
+	const auto show = controller->uiShow();
+	if (!BulkFolderWritable(folder)) {
+		show->showToast(tr::ayu_MediaFilterDownloadNoWrite(tr::now));
+		return;
+	}
+	const auto scan = StartScan(session, key, type);
+	const auto download = LookupBulkDownload(
+		session,
+		BulkDownloadKeyFor(key));
+	const auto finish = [=] {
+		StartScanned(scan, download, show, filter, folder, type);
+	};
+	if (scan->state() != MediaScan::State::Running) {
+		finish();
+		return;
+	}
+	show->showToast(tr::ayu_MediaFilterDownloadWaitScan(tr::now));
+	const auto lifetime = std::make_shared<rpl::lifetime>();
+	scan->updates(
+	) | rpl::on_next([=] {
+		const auto state = scan->state();
+		if (state == MediaScan::State::Running) {
+			return;
+		}
+		const auto keep = lifetime;
+		const auto done = finish;
+		keep->destroy();
+		if (state != MediaScan::State::Idle) {
+			done();
+		}
+	}, *lifetime);
+}
+
 } // namespace
 
 void DownloadBox(not_null<Ui::GenericBox*> box, DownloadBoxArgs &&args) {
@@ -148,7 +222,6 @@ void DownloadBox(not_null<Ui::GenericBox*> box, DownloadBoxArgs &&args) {
 	const auto filter = args.filter;
 	const auto folder = args.folder;
 	const auto confirmed = std::move(args.confirmed);
-	const auto only = args.only;
 	const auto first = (args.key.type == Type::Video)
 		? Type::Video
 		: Type::Photo;
@@ -159,9 +232,6 @@ void DownloadBox(not_null<Ui::GenericBox*> box, DownloadBoxArgs &&args) {
 		BulkDownloadKeyFor(args.key));
 	const auto rows = std::make_shared<std::vector<TypeRow>>();
 	for (const auto type : { first, second }) {
-		if (only && (*only != type)) {
-			continue;
-		}
 		const auto scan = StartScan(args.session, args.key, type);
 		const auto checkbox = box->addRow(
 			object_ptr<Ui::Checkbox>(
@@ -315,6 +385,10 @@ void ShowDownloadBox(
 		const MediaFilter &filter,
 		const QString &folder,
 		std::optional<Type> only) {
+	if (only) {
+		StartDownloadOf(controller, key, filter, folder, *only);
+		return;
+	}
 	const auto session = &controller->session();
 	const auto download = LookupBulkDownload(
 		session,
@@ -326,7 +400,6 @@ void ShowDownloadBox(
 			.key = key,
 			.filter = filter,
 			.folder = folder,
-			.only = only,
 			.confirmed = [=](std::vector<ScanEntry> entries) {
 				download->start(std::move(entries), folder);
 			},
