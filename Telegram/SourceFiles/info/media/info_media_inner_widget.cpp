@@ -316,12 +316,12 @@ bool InnerWidget::downloadRunning() const {
 	return IsDownloadType(type()) && _download->state().running;
 }
 
-void InnerWidget::requestDownloadAll() {
+void InnerWidget::requestDownloadAll(std::optional<Type> only) {
 	if (!canDownloadAll()) {
 		return;
 	}
 	chooseDownloadFolder([=](const QString &folder) {
-		showDownloadBox(folder);
+		showDownloadBox(folder, only);
 	});
 }
 
@@ -389,12 +389,15 @@ void InnerWidget::applyFilter(MediaFilter filter) {
 	}
 }
 
-void InnerWidget::showDownloadBox(const QString &folder) {
+void InnerWidget::showDownloadBox(
+		const QString &folder,
+		std::optional<Type> only) {
 	ShowDownloadBox(
 		_controller->parentController(),
 		ScanKeyFor(_controller),
 		_filter.current(),
-		folder);
+		folder,
+		only);
 }
 
 void InnerWidget::requestDownloadSelected() {

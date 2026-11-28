@@ -148,6 +148,7 @@ void DownloadBox(not_null<Ui::GenericBox*> box, DownloadBoxArgs &&args) {
 	const auto filter = args.filter;
 	const auto folder = args.folder;
 	const auto confirmed = std::move(args.confirmed);
+	const auto only = args.only;
 	const auto first = (args.key.type == Type::Video)
 		? Type::Video
 		: Type::Photo;
@@ -158,6 +159,9 @@ void DownloadBox(not_null<Ui::GenericBox*> box, DownloadBoxArgs &&args) {
 		BulkDownloadKeyFor(args.key));
 	const auto rows = std::make_shared<std::vector<TypeRow>>();
 	for (const auto type : { first, second }) {
+		if (only && (*only != type)) {
+			continue;
+		}
 		const auto scan = StartScan(args.session, args.key, type);
 		const auto checkbox = box->addRow(
 			object_ptr<Ui::Checkbox>(
@@ -309,7 +313,8 @@ void ShowDownloadBox(
 		not_null<Window::SessionController*> controller,
 		const ScanKey &key,
 		const MediaFilter &filter,
-		const QString &folder) {
+		const QString &folder,
+		std::optional<Type> only) {
 	const auto session = &controller->session();
 	const auto download = LookupBulkDownload(
 		session,
@@ -321,6 +326,7 @@ void ShowDownloadBox(
 			.key = key,
 			.filter = filter,
 			.folder = folder,
+			.only = only,
 			.confirmed = [=](std::vector<ScanEntry> entries) {
 				download->start(std::move(entries), folder);
 			},
@@ -330,7 +336,8 @@ void ShowDownloadBox(
 void RequestDownloadAll(
 		not_null<Window::SessionController*> controller,
 		const ScanKey &key,
-		const MediaFilter &filter) {
+		const MediaFilter &filter,
+		std::optional<Type> only) {
 	const auto session = &controller->session();
 	if (!CanDownloadAll(session, key)) {
 		return;
@@ -338,7 +345,7 @@ void RequestDownloadAll(
 	const auto weak = base::make_weak(controller);
 	const auto chosen = [=](const QString &folder) {
 		if (const auto strong = weak.get()) {
-			ShowDownloadBox(strong, key, filter, folder);
+			ShowDownloadBox(strong, key, filter, folder, only);
 		}
 	};
 	ChooseDownloadFolder(controller->widget(), session, chosen);

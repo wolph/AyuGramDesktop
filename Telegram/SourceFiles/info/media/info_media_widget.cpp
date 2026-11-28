@@ -205,9 +205,20 @@ void Widget::fillTopBarMenu(const Ui::Menu::MenuCallback &addAction) {
 		}
 	}
 	if (_inner->canDownloadAll()) {
-		addAction(tr::ayu_MediaFilterDownloadAll(tr::now), [=] {
-			crl::on_main(this, [=] { _inner->requestDownloadAll(); });
-		}, &st::menuIconDownload);
+		const auto addDownload = [&](
+				const QString &text,
+				std::optional<Type> only) {
+			addAction(text, [=] {
+				crl::on_main(this, [=] { _inner->requestDownloadAll(only); });
+			}, &st::menuIconDownload);
+		};
+		addDownload(tr::ayu_MediaFilterDownloadAll(tr::now), std::nullopt);
+		addDownload(
+			tr::ayu_MediaFilterDownloadAllPhotos(tr::now),
+			Type::Photo);
+		addDownload(
+			tr::ayu_MediaFilterDownloadAllVideos(tr::now),
+			Type::Video);
 	} else if (_inner->downloadRunning()) {
 		const auto window = controller()->parentController();
 		addAction(tr::ayu_MediaFilterDownloadsTitle(tr::now), [=] {

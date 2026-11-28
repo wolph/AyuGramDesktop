@@ -1052,14 +1052,24 @@ void Filler::addDownloadAllMedia() {
 			&st::menuIconDownload);
 		return;
 	}
-	_addAction(
-		tr::ayu_MediaFilterDownloadAllMedia(tr::now),
-		[=] {
-			crl::on_main(navigation, [=] {
-				Info::Media::RequestDownloadAll(navigation, key, {});
-			});
-		},
-		&st::menuIconDownload);
+	using Type = Info::Media::Type;
+	const auto add = [&](const QString &text, std::optional<Type> only) {
+		_addAction(
+			text,
+			[=] {
+				crl::on_main(navigation, [=] {
+					Info::Media::RequestDownloadAll(
+						navigation,
+						key,
+						{},
+						only);
+				});
+			},
+			&st::menuIconDownload);
+	};
+	add(tr::ayu_MediaFilterDownloadAllMedia(tr::now), std::nullopt);
+	add(tr::ayu_MediaFilterDownloadAllPhotos(tr::now), Type::Photo);
+	add(tr::ayu_MediaFilterDownloadAllVideos(tr::now), Type::Video);
 }
 
 void Filler::addTranslate() {
@@ -1896,6 +1906,7 @@ void Filler::fillContextMenuActions() {
 			addBlockUser();
 		}
 	}
+	addDownloadAllMedia();
 	addClearHistory();
 	AyuUi::AddDeleteOwnMessagesAction(_peer, _topic, _controller, _addAction);
 	addDeleteChat();

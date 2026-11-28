@@ -72,8 +72,10 @@ public:
 	void applyFilter(MediaFilter filter);
 	[[nodiscard]] bool canDownloadAll() const;
 	[[nodiscard]] bool downloadRunning() const;
-	void requestDownloadAll();
-	void showDownloadBox(const QString &folder);
+	void requestDownloadAll(std::optional<Type> only = std::nullopt);
+	void showDownloadBox(
+		const QString &folder,
+		std::optional<Type> only = std::nullopt);
 	void requestDownloadSelected();
 	void downloadSelected(const QString &folder);
 

@@ -29,6 +29,7 @@ struct DownloadBoxArgs {
 	ScanKey key;
 	MediaFilter filter;
 	QString folder;
+	std::optional<Type> only;
 	Fn<void(std::vector<ScanEntry>)> confirmed;
 };
 
@@ -46,10 +47,12 @@ void ShowDownloadBox(
 	not_null<Window::SessionController*> controller,
 	const ScanKey &key,
 	const MediaFilter &filter,
-	const QString &folder);
+	const QString &folder,
+	std::optional<Type> only = std::nullopt);
 void RequestDownloadAll(
 	not_null<Window::SessionController*> controller,
 	const ScanKey &key,
-	const MediaFilter &filter);
+	const MediaFilter &filter,
+	std::optional<Type> only = std::nullopt);
 
 } // namespace Info::Media
