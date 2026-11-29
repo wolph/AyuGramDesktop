@@ -295,7 +295,8 @@ object_ptr<Window::SectionWidget> Memento::createWidget(
 object_ptr<Ui::LayerWidget> Memento::createLayer(
 		not_null<Window::SessionController*> controller,
 		const QRect &geometry) {
-	if (geometry.width() >= LayerWidget::MinimalSupportedWidth()) {
+	if (geometry.width() >= LayerWidget::MinimalSupportedWidth()
+		&& LayerWidget::SupportedIn(controller)) {
 		return object_ptr<LayerWidget>(controller, this);
 	}
 	return nullptr;
@@ -333,7 +334,8 @@ object_ptr<Window::SectionWidget> MoveMemento::createWidget(
 object_ptr<Ui::LayerWidget> MoveMemento::createLayer(
 		not_null<Window::SessionController*> controller,
 		const QRect &geometry) {
-	if (geometry.width() < LayerWidget::MinimalSupportedWidth()) {
+	if (geometry.width() < LayerWidget::MinimalSupportedWidth()
+		|| !LayerWidget::SupportedIn(controller)) {
 		return nullptr;
 	}
 	return object_ptr<LayerWidget>(controller, this);

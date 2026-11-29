@@ -9,6 +9,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "overview/overview_layout.h"
 
+class PeerData;
+
 namespace Storage {
 enum class SharedMediaType : signed char;
 } // namespace Storage
@@ -37,6 +39,7 @@ struct ListItemSelectionData {
 	bool canToggleStoryPin = false;
 	bool canUnpinStory = false;
 	bool storyInProfile = false;
+	bool canDownload = false;
 
 	friend inline bool operator==(
 		ListItemSelectionData,
@@ -181,6 +184,10 @@ public:
 		return false;
 	}
 
+	[[nodiscard]] virtual bool showSizeOnTiles() {
+		return false;
+	}
+
 	[[nodiscard]] virtual int64 scrollTopStatePosition(
 		not_null<HistoryItem*> item) = 0;
 	[[nodiscard]] virtual HistoryItem *scrollTopStateItem(
@@ -194,6 +201,10 @@ public:
 
 	virtual ~ListProvider() = default;
 };
+
+[[nodiscard]] bool PeerHasSelectRestriction(not_null<PeerData*> peer);
+[[nodiscard]] rpl::producer<bool> PeerSelectRestrictionChanges(
+	not_null<PeerData*> peer);
 
 [[nodiscard]] int MinItemHeight(Type type, int width);
 

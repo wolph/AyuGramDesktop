@@ -173,6 +173,8 @@ set(ayugram_files
         ayu/ui/message_history/history_item.h
         ayu/ui/message_history/history_section.cpp
         ayu/ui/message_history/history_section.h
+        ayu/ui/boxes/dead_chats_box.cpp
+        ayu/ui/boxes/dead_chats_box.h
         ayu/ui/boxes/edit_mark_box.cpp
         ayu/ui/boxes/edit_mark_box.h
         ayu/ui/boxes/font_selector.cpp
@@ -197,6 +199,8 @@ set(ayugram_files
         ayu/ui/components/avatar_corners_preview.h
         ayu/ui/components/message_preview.cpp
         ayu/ui/components/message_preview.h
+        ayu/ui/components/range_slider.cpp
+        ayu/ui/components/range_slider.h
         ayu/ui/components/saved_music.cpp
         ayu/ui/components/saved_music.h
         ayu/libs/json.hpp
@@ -213,6 +217,12 @@ set(ayugram_files
         ayu/features/streamer_mode/platform/platform_streamer_mode.h
         ayu/features/streamer_mode/streamer_mode.cpp
         ayu/features/streamer_mode/streamer_mode.h
+        ayu/features/dead_chats/dead_chats.cpp
+        ayu/features/dead_chats/dead_chats.h
+        ayu/features/dead_chats/dead_chats_scan.cpp
+        ayu/features/dead_chats/dead_chats_scan.h
+        ayu/features/dead_chats/dead_chats_leave.cpp
+        ayu/features/dead_chats/dead_chats_leave.h
         ayu/features/message_shot/message_shot.cpp
         ayu/features/message_shot/message_shot.h
         ayu/features/message_shot/message_shot_theme_state.cpp
@@ -1334,22 +1344,42 @@ PRIVATE
     info/global_media/info_global_media_inner_widget.h
     info/global_media/info_global_media_provider.cpp
     info/global_media/info_global_media_provider.h
+    info/media/info_media_bulk_download.cpp
+    info/media/info_media_bulk_download.h
     info/media/info_media_buttons.cpp
     info/media/info_media_buttons.h
     info/media/info_media_common.cpp
     info/media/info_media_common.h
+    info/media/info_media_download_box.cpp
+    info/media/info_media_download_box.h
+    info/media/info_media_downloads_bar.cpp
+    info/media/info_media_downloads_bar.h
+    info/media/info_media_downloads_box.cpp
+    info/media/info_media_downloads_box.h
     info/media/info_media_empty_widget.cpp
     info/media/info_media_empty_widget.h
+    info/media/info_media_filter.cpp
+    info/media/info_media_filter.h
+    info/media/info_media_filter_bar.cpp
+    info/media/info_media_filter_bar.h
+    info/media/info_media_filter_box.cpp
+    info/media/info_media_filter_box.h
     info/media/info_media_grid_zoom.cpp
     info/media/info_media_grid_zoom.h
     info/media/info_media_inner_widget.cpp
     info/media/info_media_inner_widget.h
+    info/media/info_media_layout_factory.cpp
+    info/media/info_media_layout_factory.h
     info/media/info_media_list_section.cpp
     info/media/info_media_list_section.h
     info/media/info_media_list_widget.cpp
     info/media/info_media_list_widget.h
     info/media/info_media_provider.cpp
     info/media/info_media_provider.h
+    info/media/info_media_scan.cpp
+    info/media/info_media_scan.h
+    info/media/info_media_scan_provider.cpp
+    info/media/info_media_scan_provider.h
     info/media/info_media_widget.cpp
     info/media/info_media_widget.h
     info/members/info_members_widget.cpp

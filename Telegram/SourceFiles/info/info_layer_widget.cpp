@@ -18,6 +18,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "window/window_controller.h"
 #include "window/window_session_controller.h"
 #include "window/main_window.h"
+#include "window/window_separate_id.h"
 #include "main/main_session.h"
 #include "core/application.h"
 #include "styles/style_info.h"
@@ -257,6 +258,11 @@ bool LayerWidget::closeByBackButton() {
 	return _contentWrap
 		? _contentWrap->closeByBackButton()
 		: Ui::LayerWidget::closeByBackButton();
+}
+
+bool LayerWidget::SupportedIn(
+		not_null<Window::SessionController*> controller) {
+	return controller->windowId().type != Window::SeparateType::SharedMedia;
 }
 
 int LayerWidget::MinimalSupportedWidth() {

@@ -202,6 +202,7 @@ struct MediaOptions {
 	bool storyShowPinned = false;
 	bool storyHidden = false;
 	bool storyShowHidden = false;
+	bool showSize = false;
 };
 
 class Photo final : public ItemBase {
@@ -340,6 +341,10 @@ public:
 	void clearSpoiler() override;
 
 	void maybeClearSensitiveSpoiler() override;
+
+	[[nodiscard]] QString statusTextForTest() const {
+		return _duration;
+	}
 
 protected:
 	float64 dataProgress() const override;

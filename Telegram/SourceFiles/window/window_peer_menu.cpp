@@ -137,9 +137,12 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 // AyuGram includes
 #include "ayu/utils/telegram_helpers.h"
+#include "info/media/info_media_download_box.h"
+#include "info/media/info_media_downloads_box.h"
 #include "styles/style_ayu_icons.h"
 #include "ayu/ui/context_menu/context_menu.h"
 #include "ayu/features/forward/ayu_forward.h"
+#include "ayu/ui/boxes/dead_chats_box.h"
 
 
 namespace Window {
@@ -330,6 +333,7 @@ private:
 	void addDirectMessages();
 	void addToggleTopicClosed();
 	void addExportChat();
+	void addDownloadAllMedia();
 	void addTranslate();
 	void addReport();
 	void addNewContact();
@@ -1030,6 +1034,43 @@ void Filler::addExportChat() {
 		tr::lng_profile_export_chat(tr::now),
 		[=] { PeerMenuExportChat(navigation, peer); },
 		&st::menuIconExport);
+}
+
+void Filler::addDownloadAllMedia() {
+	if (!_thread) {
+		return;
+	}
+	const auto key = Info::Media::ScanKeyFor(
+		not_null<Data::Thread*>(_thread));
+	const auto navigation = _controller;
+	if (!Info::Media::CanDownloadAll(&_peer->session(), key)) {
+		_addAction(
+			tr::ayu_MediaFilterDownloadsTitle(tr::now),
+			[=] {
+				navigation->show(
+					Box(Info::Media::BulkDownloadsBox, navigation));
+			},
+			&st::menuIconDownload);
+		return;
+	}
+	using Type = Info::Media::Type;
+	const auto add = [&](const QString &text, std::optional<Type> only) {
+		_addAction(
+			text,
+			[=] {
+				crl::on_main(navigation, [=] {
+					Info::Media::RequestDownloadAll(
+						navigation,
+						key,
+						{},
+						only);
+				});
+			},
+			&st::menuIconDownload);
+	};
+	add(tr::ayu_MediaFilterDownloadAllMedia(tr::now), std::nullopt);
+	add(tr::ayu_MediaFilterDownloadAllPhotos(tr::now), Type::Photo);
+	add(tr::ayu_MediaFilterDownloadAllVideos(tr::now), Type::Video);
 }
 
 void Filler::addTranslate() {
@@ -1866,6 +1907,7 @@ void Filler::fillContextMenuActions() {
 			addBlockUser();
 		}
 	}
+	addDownloadAllMedia();
 	addClearHistory();
 	AyuUi::AddDeleteOwnMessagesAction(_peer, _topic, _controller, _addAction);
 	addDeleteChat();
@@ -1892,6 +1934,7 @@ void Filler::fillHistoryActions() {
 	addViewDiscussion();
 	addDirectMessages();
 	addExportChat();
+	addDownloadAllMedia();
 	addTranslate();
 	addReport();
 	addClearHistory();
@@ -1921,6 +1964,7 @@ void Filler::fillProfileActions() {
 	addViewDiscussion();
 	addDirectMessages();
 	addExportChat();
+	addDownloadAllMedia();
 	addToggleNoForwards();
 	addToggleFolder();
 	addBlockUser();
@@ -1961,6 +2005,11 @@ void Filler::fillArchiveActions() {
 		_addAction(tr::lng_dlg_filter(tr::now), [=] {
 			controller->searchInChat(folder);
 		}, &st::menuIconSearch);
+		MenuAddLeaveDeadChatsAction(
+			&controller->session(),
+			controller->uiShow(),
+			_addAction,
+			[=] { return folder->chatsList(); });
 	} else {
 		addNewWindow();
 
@@ -1999,6 +2048,11 @@ void Filler::fillArchiveActions() {
 			controller,
 			[folder = _folder] { return folder->chatsList(); },
 			_addAction);
+		MenuAddLeaveDeadChatsAction(
+			&controller->session(),
+			controller->uiShow(),
+			_addAction,
+			[folder = _folder] { return folder->chatsList(); });
 	}
 
 	_addAction({ .isSeparator = true });
@@ -4018,6 +4072,31 @@ void MenuAddMarkAsReadAllChatsAction(
 		tr::lng_context_mark_read_all(tr::now),
 		std::move(callback),
 		&st::menuIconMarkRead);
+}
+
+void MenuAddLeaveDeadChatsAction(
+		not_null<Main::Session*> session,
+		std::shared_ptr<Ui::Show> show,
+		const PeerMenuCallback &addAction,
+		Fn<not_null<Dialogs::MainList*>()> list) {
+	using namespace AyuFeatures::DeadChats;
+	auto callback = [=] {
+		if (LookupLeaveQueue(session)->running()) {
+			show->showToast(tr::ayu_DeadChatsBusy(tr::now));
+			return;
+		}
+		show->show(
+			Box(DeadChatsBox, BoxArgs{
+				.session = session,
+				.show = show,
+				.list = list,
+			}),
+			Ui::LayerOption::CloseOther);
+	};
+	addAction(
+		tr::ayu_DeadChatsTitle(tr::now),
+		std::move(callback),
+		&st::menuIconLeave);
 }
 
 void MenuAddMarkAsReadChatListAction(

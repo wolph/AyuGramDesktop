@@ -124,3 +124,113 @@ ayuServiceTimeBadgeVerticalPadding: 2px;
 ayuServiceTimeBadgeGap: 8px;
 ayuServiceTimeBadgeTrailingInset: 3px;
 ayuServiceTimeBadgeLastLineWidthAdd: 9px;
+
+ayuMediaFilterBarPadding: margins(12px, 8px, 12px, 8px);
+ayuMediaFilterRowSkip: 6px;
+ayuMediaFilterChipSkip: 6px;
+ayuMediaFilterLinkSkip: 10px;
+ayuMediaFilterTypes: SettingsSlider(defaultSettingsSlider) {
+	height: 32px;
+	barSkip: 0px;
+	barTop: 26px;
+	labelTop: 5px;
+	strictSkip: 18px;
+}
+ayuMediaFilterButton: RoundButton(defaultLightButton) {
+	width: -20px;
+	height: 28px;
+	textTop: 5px;
+	style: defaultTextStyle;
+}
+ayuMediaFilterChip: RoundButton(defaultLightButton) {
+	width: -16px;
+	height: 24px;
+	textTop: 3px;
+	style: defaultTextStyle;
+}
+ayuMediaFilterStatus: FlatLabel(defaultFlatLabel) {
+	textFg: windowSubTextFg;
+}
+ayuMediaFilterRangeSlider: MediaSlider(defaultContinuousSlider) {
+	seekSize: size(15px, 15px);
+}
+ayuMediaFilterRangeTick: 3px;
+ayuMediaFilterRangeMargin: margins(0px, 6px, 0px, 14px);
+ayuMediaFilterRangeTitle: FlatLabel(defaultFlatLabel) {
+	textFg: windowFg;
+}
+ayuMediaFilterRangeValue: FlatLabel(defaultFlatLabel) {
+	textFg: windowSubTextFg;
+}
+ayuMediaDownloadSkip: 10px;
+ayuMediaDownloadCheckMargin: margins(24px, 4px, 24px, 4px);
+ayuMediaDownloadRowMargin: margins(24px, 6px, 24px, 0px);
+ayuMediaDownloadLabel: FlatLabel(defaultFlatLabel) {
+	minWidth: 256px;
+}
+ayuMediaDownloadSummary: FlatLabel(ayuMediaDownloadLabel) {
+	textFg: windowFg;
+}
+ayuMediaDownloadFolder: FlatLabel(ayuMediaDownloadLabel) {
+	textFg: windowSubTextFg;
+}
+ayuMediaDownloadNote: FlatLabel(ayuMediaDownloadLabel) {
+	textFg: windowSubTextFg;
+}
+ayuMediaDownloadError: FlatLabel(ayuMediaDownloadLabel) {
+	textFg: boxTextFgError;
+}
+ayuMediaDownloadSelectedIcon: icon {{ "menu/download", boxTitleCloseFg }};
+ayuMediaDownloadSelectedIconOver: icon {{ "menu/download", boxTitleCloseFgOver }};
+ayuMediaDownloadsBarHeight: 36px;
+ayuMediaDownloadsBarPadding: margins(16px, 0px, 16px, 0px);
+ayuMediaDownloadsBarFont: font(13px semibold);
+ayuMediaDownloadsBarProgress: 2px;
+ayuMediaDownloadsBarRipple: RippleAnimation(defaultRippleAnimation) {
+}
+ayuMediaDownloadsRowMargin: margins(24px, 6px, 24px, 6px);
+ayuMediaDownloadsRowSkip: 2px;
+ayuMediaDownloadsLinkSkip: 12px;
+ayuMediaDownloadsName: FlatLabel(defaultFlatLabel) {
+	textFg: windowBoldFg;
+	style: semiboldTextStyle;
+	maxHeight: 20px;
+}
+ayuMediaDownloadsStatus: FlatLabel(defaultFlatLabel) {
+	textFg: windowSubTextFg;
+	maxHeight: 20px;
+}
+ayuMediaDownloadsEmpty: FlatLabel(defaultFlatLabel) {
+	textFg: windowSubTextFg;
+}
+ayuMediaDownloadsEmptyMargin: margins(24px, 12px, 24px, 12px);
+
+ayuDeadChatsLabelMargin: margins(24px, 8px, 24px, 8px);
+ayuDeadChatsLabel: FlatLabel(defaultFlatLabel) {
+	minWidth: 256px;
+	textFg: windowSubTextFg;
+}
+ayuDeadChatsRowHeight: 52px;
+ayuDeadChatsCheckbox: Checkbox(defaultCheckbox) {
+	margin: margins(0px, 0px, 0px, 0px);
+	checkPosition: point(24px, 0px);
+}
+ayuDeadChatsUserpic: UserpicButton(defaultUserpicButton) {
+	size: size(36px, 36px);
+	photoSize: 36px;
+}
+ayuDeadChatsUserpicLeft: 60px;
+ayuDeadChatsTextLeft: 108px;
+ayuDeadChatsTextRight: 24px;
+ayuDeadChatsNameTop: 7px;
+ayuDeadChatsStatusTop: 27px;
+ayuDeadChatsRowName: FlatLabel(defaultFlatLabel) {
+	maxHeight: 20px;
+	style: TextStyle(defaultTextStyle) {
+		font: font(13px semibold);
+	}
+}
+ayuDeadChatsRowStatus: FlatLabel(defaultFlatLabel) {
+	textFg: windowSubTextFg;
+	maxHeight: 18px;
+}

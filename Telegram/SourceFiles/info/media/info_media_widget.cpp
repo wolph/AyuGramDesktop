@@ -7,14 +7,20 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "info/media/info_media_widget.h"
 
+#include <rpl/flatten_latest.h>
 #include "history/history.h"
 #include "info/media/info_media_inner_widget.h"
+#include "info/media/info_media_buttons.h"
+#include "info/media/info_media_filter.h"
+#include "info/media/info_media_downloads_box.h"
 #include "info/info_controller.h"
 #include "data/data_session.h"
 #include "main/main_session.h"
+#include "ui/layers/generic_box.h"
 #include "ui/widgets/menu/menu_add_action_callback.h"
 #include "ui/widgets/scroll_area.h"
 #include "ui/search_field_controller.h"
+#include "ui/delayed_activation.h"
 #include "ui/ui_utility.h"
 #include "data/data_peer.h"
 #include "data/data_user.h"
@@ -23,6 +29,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_saved_sublist.h"
 #include "lang/lang_keys.h"
 #include "window/window_session_controller.h"
+#include "window/window_separate_id.h"
 #include "styles/style_menu_icons.h"
 
 namespace Info::Media {
@@ -166,35 +173,83 @@ void Widget::selectionAction(SelectionAction action) {
 
 void Widget::fillTopBarMenu(const Ui::Menu::MenuCallback &addAction) {
 	const auto type = controller()->section().mediaType();
-	if (type != Type::Photo
-		&& type != Type::Video
-		&& type != Type::PhotoVideo) {
-		return;
+	const auto grid = (type == Type::Photo)
+		|| (type == Type::Video)
+		|| (type == Type::PhotoVideo);
+	if (grid) {
+		if (_inner->canZoomIn()) {
+			addAction(tr::lng_media_zoom_in(tr::now), [=] {
+				_inner->zoomIn();
+			}, &st::menuIconZoomIn);
+		}
+		if (_inner->canZoomOut()) {
+			addAction(tr::lng_media_zoom_out(tr::now), [=] {
+				_inner->zoomOut();
+			}, &st::menuIconZoomOut);
+		}
+		if (!_inner->filter().active()) {
+			addAction(tr::lng_calendar(tr::now), [=] {
+				controller()->parentController()->showCalendar({
+					.chat = Dialogs::Key(
+						controller()->session().data().history(
+							controller()->key().peer())),
+					.date = QDate::currentDate(),
+					.mediaPhoto = (type != Type::Video),
+					.mediaVideo = (type != Type::Photo),
+					.customJump = [=](FullMsgId id, Fn<void()> close) {
+						_inner->jumpToMessage(id.msg);
+						close();
+					},
+				});
+			}, &st::menuIconSchedule);
+		}
 	}
-	if (_inner->canZoomIn()) {
-		addAction(tr::lng_media_zoom_in(tr::now), [=] {
-			_inner->zoomIn();
-		}, &st::menuIconZoomIn);
+	if (_inner->canDownloadAll()) {
+		const auto addDownload = [&](
+				const QString &text,
+				std::optional<Type> only) {
+			addAction(text, [=] {
+				crl::on_main(this, [=] { _inner->requestDownloadAll(only); });
+			}, &st::menuIconDownload);
+		};
+		addDownload(tr::ayu_MediaFilterDownloadAll(tr::now), std::nullopt);
+		addDownload(
+			tr::ayu_MediaFilterDownloadAllPhotos(tr::now),
+			Type::Photo);
+		addDownload(
+			tr::ayu_MediaFilterDownloadAllVideos(tr::now),
+			Type::Video);
+	} else if (_inner->downloadRunning()) {
+		const auto window = controller()->parentController();
+		addAction(tr::ayu_MediaFilterDownloadsTitle(tr::now), [=] {
+			window->show(Box(BulkDownloadsBox, window));
+		}, &st::menuIconDownload);
 	}
-	if (_inner->canZoomOut()) {
-		addAction(tr::lng_media_zoom_out(tr::now), [=] {
-			_inner->zoomOut();
-		}, &st::menuIconZoomOut);
+	const auto shown = FilterBarShown();
+	addAction(
+		(shown
+			? tr::ayu_MediaFilterBarHide
+			: tr::ayu_MediaFilterBarShow)(tr::now),
+		[=] { SetFilterBarShown(!shown); },
+		&st::menuIconSettings);
+
+	const auto window = controller()->parentController();
+	const auto separated = (window->windowId().type
+		== Window::SeparateType::SharedMedia);
+	const auto key = controller()->key();
+	if (!separated && !key.sublist()) {
+		const auto topic = key.topic();
+		const auto id = SeparateId(
+			key.peer(),
+			topic ? topic->rootId() : MsgId(),
+			type);
+		if (id) {
+			addAction(tr::lng_context_new_window(tr::now), [=] {
+				Ui::PreventDelayedActivation();
+				window->showInNewWindow(id);
+			}, &st::menuIconNewWindow);
+		}
 	}
-	addAction(tr::lng_calendar(tr::now), [=] {
-		controller()->parentController()->showCalendar({
-			.chat = Dialogs::Key(
-				controller()->session().data().history(
-					controller()->key().peer())),
-			.date = QDate::currentDate(),
-			.mediaPhoto = (type != Type::Video),
-			.mediaVideo = (type != Type::Photo),
-			.customJump = [=](FullMsgId id, Fn<void()> close) {
-				_inner->jumpToMessage(id.msg);
-				close();
-			},
-		});
-	}, &st::menuIconSchedule);
 }
 
 bool Widget::processZoomKey(not_null<QKeyEvent*> e) {
@@ -216,7 +271,10 @@ rpl::producer<QString> Widget::title() {
 	if (controller()->key().peer()->sharedMediaInfo() && isStackBottom()) {
 		return tr::lng_profile_shared_media();
 	}
-	return SharedMediaTitle(controller()->section().mediaType())();
+	return _inner->typeValue(
+	) | rpl::map([](Type type) {
+		return SharedMediaTitle(type)();
+	}) | rpl::flatten_latest();
 }
 
 void Widget::setIsStackBottom(bool isStackBottom) {

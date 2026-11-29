@@ -62,16 +62,24 @@ class ListWidget final
 public:
 	ListWidget(
 		QWidget *parent,
-		not_null<AbstractController*> controller);
+		not_null<AbstractController*> controller,
+		std::unique_ptr<ListProvider> provider = nullptr);
 	~ListWidget();
 
 	Main::Session &session() const;
 
 	void restart();
+	[[nodiscard]] not_null<ListProvider*> provider() const {
+		return _provider.get();
+	}
+	void selectItems(const MessageIdsList &ids);
 
 	rpl::producer<int> scrollToRequests() const;
 	rpl::producer<SelectedItems> selectedListValue() const;
 	void selectionAction(SelectionAction action);
+	void setDownloadSelectedEnabled(bool enabled);
+	[[nodiscard]] rpl::producer<> downloadSelectedRequests() const;
+	[[nodiscard]] MessageIdsList collectDownloadableIds() const;
 
 	struct ReorderDescriptor {
 		Fn<void(int old, int pos, Fn<void()> done, Fn<void()> fail)> save;
@@ -234,6 +242,8 @@ private:
 	[[nodiscard]] bool hasSelectedItems() const;
 	void clearSelected();
 	void forwardSelected();
+	[[nodiscard]] bool canDownloadSelected() const;
+	void downloadSelected();
 	void forwardItem(GlobalMsgId globalId);
 	void forwardItems(MessageIdsList &&items);
 	void deleteSelected();
@@ -369,6 +379,8 @@ private:
 	SelectedMap _selected;
 	SelectedMap _dragSelected;
 	rpl::event_stream<SelectedItems> _selectedListStream;
+	rpl::event_stream<> _downloadSelectedRequests;
+	bool _downloadSelectedEnabled = false;
 	style::cursor _cursor = style::cur_default;
 	DragSelectAction _dragSelectAction = DragSelectAction::None;
 	bool _wasSelectedText = false; // was some text selected in current drag action

@@ -769,19 +769,23 @@ bool PeerData::canEditMessagesIndefinitely() const {
 }
 
 bool PeerData::canExportChatHistory() const {
-	if (isRepliesChat() || isVerifyCodes() || !allowsForwarding()) {
+	if (isRepliesChat() || isVerifyCodes()) {
 		return false;
 	} else if (const auto channel = asChannel()) {
 		if (!channel->amIn() && channel->invitePeekExpires()) {
 			return false;
 		}
 	}
-	for (const auto &block : _owner->history(id)->blocks) {
+	const auto history = _owner->history(id);
+	for (const auto &block : history->blocks) {
 		for (const auto &message : block->messages) {
 			if (!message->data()->isService()) {
 				return true;
 			}
 		}
+	}
+	if (!history->loadedAtTop()) {
+		return true;
 	}
 	if (const auto from = migrateFrom()) {
 		return from->canExportChatHistory();

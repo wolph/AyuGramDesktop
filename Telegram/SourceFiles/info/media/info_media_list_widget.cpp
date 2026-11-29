@@ -160,10 +160,11 @@ ListWidget::DateBadge::DateBadge(
 
 ListWidget::ListWidget(
 	QWidget *parent,
-	not_null<AbstractController*> controller)
+	not_null<AbstractController*> controller,
+	std::unique_ptr<ListProvider> provider)
 : RpWidget(parent)
 , _controller(controller)
-, _provider(MakeProvider(_controller))
+, _provider(provider ? std::move(provider) : MakeProvider(_controller))
 , _rowsScrollCache([=] { update(); })
 , _dateBadge(std::make_unique<DateBadge>(
 	_provider->type(),
@@ -380,7 +381,69 @@ void ListWidget::selectionAction(SelectionAction action) {
 		toggleStoryInProfileSelected(false);
 		return;
 	case SelectionAction::ToggleStoryPin: toggleStoryPinSelected(); return;
+	case SelectionAction::Download: downloadSelected(); return;
 	}
+}
+
+void ListWidget::setDownloadSelectedEnabled(bool enabled) {
+	if (_downloadSelectedEnabled == enabled) {
+		return;
+	}
+	_downloadSelectedEnabled = enabled;
+	pushSelectedItems();
+}
+
+rpl::producer<> ListWidget::downloadSelectedRequests() const {
+	return _downloadSelectedRequests.events();
+}
+
+MessageIdsList ListWidget::collectDownloadableIds() const {
+	auto result = MessageIdsList();
+	if (!_downloadSelectedEnabled) {
+		return result;
+	}
+	for (const auto &[item, selection] : _selected) {
+		if (selection.text == FullSelection && selection.canDownload) {
+			result.push_back(item->fullId());
+		}
+	}
+	return result;
+}
+
+bool ListWidget::canDownloadSelected() const {
+	return _downloadSelectedEnabled
+		&& hasSelectedItems()
+		&& ranges::any_of(_selected, [](auto &&item) {
+			return item.second.canDownload;
+		});
+}
+
+void ListWidget::downloadSelected() {
+	if (canDownloadSelected()) {
+		_downloadSelectedRequests.fire({});
+	}
+}
+
+void ListWidget::selectItems(const MessageIdsList &ids) {
+	if (_provider->hasSelectRestriction()) {
+		return;
+	}
+	if (hasSelectedText()) {
+		clearSelected();
+	}
+	for (const auto &id : ids) {
+		const auto item = session().data().message(id);
+		if (!item) {
+			continue;
+		}
+		ChangeItemSelection(
+			_selected,
+			item,
+			_provider->computeSelectionData(item, FullSelection),
+			_selectedLimit);
+	}
+	pushSelectedItems();
+	update();
 }
 
 void ListWidget::setReorderDescriptor(ReorderDescriptor descriptor) {
@@ -474,6 +537,8 @@ auto ListWidget::collectSelectedItems() const -> SelectedItems {
 		result.canToggleStoryPin = selection.canToggleStoryPin;
 		result.canUnpinStory = selection.canUnpinStory;
 		result.storyInProfile = selection.storyInProfile;
+		result.canDownload = _downloadSelectedEnabled
+			&& selection.canDownload;
 		return result;
 	};
 	const auto transformation = [&](const auto &item) {
@@ -1374,6 +1439,14 @@ void ListWidget::showContextMenu(
 					deleteSelected();
 				}),
 				&st::menuIconDelete);
+		}
+		if (canDownloadSelected()) {
+			_contextMenu->addAction(
+				tr::ayu_MediaFilterDownloadSelected(tr::now),
+				crl::guard(this, [this] {
+					downloadSelected();
+				}),
+				&st::menuIconDownload);
 		}
 		_contextMenu->addAction(
 			tr::lng_context_clear_selection(tr::now),

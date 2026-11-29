@@ -7,7 +7,13 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "info/media/info_media_common.h"
 
+#include "data/data_chat.h"
+#include "data/data_channel.h"
+#include "data/data_peer.h"
+#include "data/data_peer_values.h"
+#include "data/data_user.h"
 #include "history/history_item.h"
+#include "main/main_session.h"
 #include "storage/storage_shared_media.h"
 #include "styles/style_info.h"
 #include "styles/style_overview.h"
@@ -96,4 +102,54 @@ int MinItemHeight(Type type, int width) {
 	}
 	Unexpected("Type in MinItemHeight()");
 }
+
+bool PeerHasSelectRestriction(not_null<PeerData*> peer) {
+	if (peer->session().frozen()) {
+		return true;
+	} else if (peer->allowsForwarding()) {
+		return false;
+	} else if (const auto chat = peer->asChat()) {
+		return !chat->canDeleteMessages();
+	} else if (const auto channel = peer->asChannel()) {
+		return !channel->canDeleteMessages();
+	}
+	return true;
+}
+
+rpl::producer<bool> PeerSelectRestrictionChanges(
+		not_null<PeerData*> peer) {
+	if (const auto user = peer->asUser()) {
+		return rpl::combine(
+			Data::PeerFlagValue(user, UserDataFlag::NoForwardsMyEnabled),
+			Data::PeerFlagValue(user, UserDataFlag::NoForwardsPeerEnabled)
+		) | rpl::map([=] {
+			return PeerHasSelectRestriction(peer);
+		}) | rpl::distinct_until_changed() | rpl::skip(1);
+	}
+	const auto chat = peer->asChat();
+	const auto channel = peer->asChannel();
+	auto noForwards = chat
+		? Data::PeerFlagValue(chat, ChatDataFlag::NoForwards)
+		: Data::PeerFlagValue(
+			channel,
+			ChannelDataFlag::NoForwards
+		) | rpl::type_erased;
+	auto rights = chat
+		? chat->adminRightsValue()
+		: channel->adminRightsValue();
+	auto canDelete = std::move(
+		rights
+	) | rpl::map([=] {
+		return chat
+			? chat->canDeleteMessages()
+			: channel->canDeleteMessages();
+	});
+	return rpl::combine(
+		std::move(noForwards),
+		std::move(canDelete)
+	) | rpl::map([=] {
+		return PeerHasSelectRestriction(peer);
+	}) | rpl::distinct_until_changed() | rpl::skip(1);
+}
+
 } // namespace Info::Media

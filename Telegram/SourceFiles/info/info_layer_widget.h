@@ -44,6 +44,8 @@ public:
 	bool closeByBackButton() override;
 
 	static int MinimalSupportedWidth();
+	[[nodiscard]] static bool SupportedIn(
+		not_null<Window::SessionController*> controller);
 
 	~LayerWidget();
 

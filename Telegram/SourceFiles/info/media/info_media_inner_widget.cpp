@@ -9,14 +9,27 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include <rpl/flatten_latest.h>
 #include "boxes/abstract_box.h"
+#include "core/application.h"
+#include "core/core_settings.h"
+#include "core/file_utilities.h"
+#include "info/media/info_media_bulk_download.h"
+#include "info/media/info_media_download_box.h"
 #include "info/media/info_media_list_widget.h"
 #include "info/media/info_media_buttons.h"
 #include "info/media/info_media_empty_widget.h"
+#include "info/media/info_media_filter_bar.h"
+#include "info/media/info_media_scan.h"
+#include "info/media/info_media_scan_provider.h"
+#include "main/main_session.h"
+#include "storage/storage_account.h"
+#include "ui/layers/generic_box.h"
+#include "window/window_session_controller.h"
 #include "info/profile/info_profile_icon.h"
 #include "info/info_controller.h"
 #include "data/data_forum_topic.h"
 #include "data/data_peer.h"
 #include "data/data_saved_sublist.h"
+#include "data/data_session.h"
 #include "ui/widgets/discrete_sliders.h"
 #include "ui/widgets/shadow.h"
 #include "ui/widgets/buttons.h"
@@ -29,18 +42,32 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 namespace Info {
 namespace Media {
-
 InnerWidget::InnerWidget(
 	QWidget *parent,
 	not_null<Controller*> controller)
 : RpWidget(parent)
 , _controller(controller)
-, _empty(this) {
+, _download(LookupBulkDownload(
+	&controller->session(),
+	BulkDownloadKeyFor(ScanKeyFor(controller))))
+, _empty(this)
+, _type(controller->section().mediaType()) {
 	_empty->heightValue(
 	) | rpl::on_next(
 		[this] { refreshHeight(); },
 		_empty->lifetime());
+	setupFilterBar();
 	_list = setupList();
+	_controller->mediaSourceQueryValue(
+	) | rpl::on_next([=](const QString &query) {
+		const auto searching = !query.isEmpty();
+		_filterBar->entity()->setFilterEnabled(!searching);
+		if (searching && _filter.current().active()) {
+			crl::on_main(this, [=] {
+				applyFilter(MediaFilter());
+			});
+		}
+	}, lifetime());
 }
 
 // Allows showing additional shared media links and tabs.
@@ -123,12 +150,22 @@ void InnerWidget::createTypeButtons() {
 }
 
 Type InnerWidget::type() const {
-	return _controller->section().mediaType();
+	return _type.current();
+}
+
+rpl::producer<Type> InnerWidget::typeValue() const {
+	return _type.value();
+}
+
+MediaFilter InnerWidget::filter() const {
+	return _filter.current();
 }
 
 void InnerWidget::visibleTopBottomUpdated(
 		int visibleTop,
 		int visibleBottom) {
+	_visibleTop = visibleTop;
+	_visibleBottom = visibleBottom;
 	setChildVisibleTopBottom(_list, visibleTop, visibleBottom);
 }
 
@@ -145,7 +182,20 @@ bool InnerWidget::showInternal(not_null<Memento*> memento) {
 }
 
 object_ptr<ListWidget> InnerWidget::setupList() {
-	auto result = object_ptr<ListWidget>(this, _controller);
+	auto provider = std::unique_ptr<ListProvider>();
+	if (_filter.current().active()) {
+		ensureScan();
+		auto scanned = std::make_unique<ScanProvider>(
+			_controller,
+			_scan,
+			_filter.current());
+		_scanProvider = scanned.get();
+		provider = std::move(scanned);
+	}
+	auto result = object_ptr<ListWidget>(
+		this,
+		_controller,
+		std::move(provider));
 	result->heightValue(
 	) | rpl::on_next(
 		[this] { refreshHeight(); },
@@ -160,21 +210,271 @@ object_ptr<ListWidget> InnerWidget::setupList() {
 	}) | rpl::start_to_stream(
 		_scrollToRequests,
 		result->lifetime());
+	result->setDownloadSelectedEnabled(!_download->state().running);
+	result->downloadSelectedRequests(
+	) | rpl::on_next([=] {
+		crl::on_main(this, [=] { requestDownloadSelected(); });
+	}, result->lifetime());
 	_selectedLists.fire(result->selectedListValue());
 	_listTops.fire(result->topValue());
-	_empty->setType(_controller->section().mediaType());
+	_empty->setType(type());
 	_controller->mediaSourceQueryValue(
 	) | rpl::on_next([this](const QString &query) {
 		_empty->setSearchQuery(query);
 	}, result->lifetime());
+	if (_scanProvider) {
+		_scanProvider->refreshed(
+		) | rpl::on_next([=] {
+			refreshScanStatus();
+		}, result->lifetime());
+	}
+	refreshScanStatus();
 	return result;
 }
 
+void InnerWidget::setupFilterBar() {
+	_filterBar.create(
+		this,
+		object_ptr<FilterBar>(this, _controller->parentController()));
+	const auto bar = _filterBar->entity();
+	auto statusNeeded = _download->stateValue(
+	) | rpl::map([](const BulkDownloadState &state) {
+		return state.running || (state.failed > 0);
+	}) | rpl::distinct_until_changed();
+	_filterBar->toggleOn(rpl::combine(
+		FilterBarShownValue(),
+		std::move(statusNeeded)
+	) | rpl::map([](bool shown, bool statusNeeded) {
+		return shown || statusNeeded;
+	}));
+	_filterBar->finishAnimating();
+	FilterBarShownValue(
+	) | rpl::on_next([=](bool shown) {
+		bar->setStatusOnly(!shown);
+	}, bar->lifetime());
+	_filterBar->heightValue(
+	) | rpl::on_next([this] { refreshHeight(); }, _filterBar->lifetime());
+
+	_type.value(
+	) | rpl::on_next([=](Type type) {
+		bar->setType(type);
+	}, bar->lifetime());
+	_filter.value(
+	) | rpl::on_next([=](const MediaFilter &filter) {
+		bar->setFilter(filter);
+	}, bar->lifetime());
+
+	bar->typeRequests(
+	) | rpl::on_next([=](Type type) {
+		switchType(type);
+	}, bar->lifetime());
+	bar->filterRequests(
+	) | rpl::on_next([=](MediaFilter filter) {
+		applyFilter(filter);
+	}, bar->lifetime());
+	bar->retryRequests(
+	) | rpl::on_next([=] {
+		if (_scan) {
+			_scan->start();
+		}
+	}, bar->lifetime());
+	bar->selectAllRequests(
+	) | rpl::on_next([=] {
+		if (_scanProvider && _list) {
+			_list->selectItems(_scanProvider->selectAllIds());
+		}
+	}, bar->lifetime());
+	setupDownload();
+}
+
+void InnerWidget::setupDownload() {
+	const auto bar = _filterBar->entity();
+	const auto download = _download;
+	download->stateValue(
+	) | rpl::on_next([=](const BulkDownloadState &state) {
+		bar->setDownload(state);
+		if (_list) {
+			_list->setDownloadSelectedEnabled(!state.running);
+		}
+	}, bar->lifetime());
+
+	bar->cancelDownloadRequests(
+	) | rpl::on_next([=] {
+		crl::on_main(bar, [=] { download->cancel(); });
+	}, bar->lifetime());
+	bar->retryDownloadRequests(
+	) | rpl::on_next([=] {
+		crl::on_main(bar, [=] { download->retryFailed(); });
+	}, bar->lifetime());
+}
+
+bool InnerWidget::canDownloadAll() const {
+	return IsDownloadType(type()) && !_download->state().running;
+}
+
+bool InnerWidget::downloadRunning() const {
+	return IsDownloadType(type()) && _download->state().running;
+}
+
+void InnerWidget::requestDownloadAll(std::optional<Type> only) {
+	if (!canDownloadAll()) {
+		return;
+	}
+	chooseDownloadFolder([=](const QString &folder) {
+		showDownloadBox(folder, only);
+	});
+}
+
+void InnerWidget::chooseDownloadFolder(
+		Fn<void(const QString &folder)> chosen) {
+	ChooseDownloadFolder(this, &_controller->session(), std::move(chosen));
+}
+
+void InnerWidget::ensureScan() {
+	const auto scan = LookupScan(
+		&_controller->session(),
+		ScanKeyFor(_controller));
+	if (_scan != scan) {
+		_scanLifetime.destroy();
+		_scan = scan;
+		_scan->updates(
+		) | rpl::on_next([=] {
+			refreshScanStatus();
+		}, _scanLifetime);
+	}
+	if (_scan->state() == MediaScan::State::Idle
+		|| _scan->state() == MediaScan::State::Failed) {
+		_scan->start();
+	}
+}
+
+void InnerWidget::refreshScanStatus() {
+	if (!_filterBar) {
+		return;
+	}
+	_filterBar->entity()->setStatus({
+		.state = _scan ? _scan->state() : MediaScan::State::Idle,
+		.scanned = _scan ? _scan->scanned() + _scan->skipped() : 0,
+		.total = _scan ? _scan->total() : std::nullopt,
+		.summary = _scanProvider ? _scanProvider->summary() : ScanSummary(),
+	});
+}
+
+void InnerWidget::rebuildList() {
+	_scanProvider = nullptr;
+	_list.destroy();
+	_list = setupList();
+	_list->resizeToWidth(width());
+	_list->show();
+	refreshHeight();
+	setChildVisibleTopBottom(_list, _visibleTop, _visibleBottom);
+}
+
+void InnerWidget::applyFilter(MediaFilter filter) {
+	const auto wasActive = _filter.current().active();
+	if (_filter.current() == filter) {
+		return;
+	}
+	_filter = filter;
+	if (filter.active() && wasActive && _scanProvider) {
+		_scanProvider->setFilter(filter);
+		refreshScanStatus();
+		return;
+	}
+	rebuildList();
+	if (!filter.active()
+		&& _scan
+		&& _scan->state() == MediaScan::State::Running) {
+		_scan->cancel();
+	}
+}
+
+void InnerWidget::showDownloadBox(
+		const QString &folder,
+		std::optional<Type> only) {
+	ShowDownloadBox(
+		_controller->parentController(),
+		ScanKeyFor(_controller),
+		_filter.current(),
+		folder,
+		only);
+}
+
+void InnerWidget::requestDownloadSelected() {
+	chooseDownloadFolder([=](const QString &folder) {
+		downloadSelected(folder);
+	});
+}
+
+void InnerWidget::downloadSelected(const QString &folder) {
+	if (!_list || _download->state().running) {
+		return;
+	}
+	const auto ids = _list->collectDownloadableIds();
+	if (ids.empty()) {
+		return;
+	} else if (!BulkFolderWritable(folder)) {
+		_controller->parentController()->showToast(
+			tr::ayu_MediaFilterDownloadNoWrite(tr::now));
+		return;
+	}
+	const auto owner = &_controller->session().data();
+	auto entries = std::vector<ScanEntry>();
+	entries.reserve(ids.size());
+	for (const auto &id : ids) {
+		if (const auto item = owner->message(id)) {
+			if (const auto entry = ScanEntryFor(item)) {
+				entries.push_back(*entry);
+			}
+		}
+	}
+	if (entries.empty()) {
+		return;
+	}
+	ranges::sort(entries, [](const ScanEntry &a, const ScanEntry &b) {
+		return std::pair(a.date, a.fullId.msg)
+			< std::pair(b.date, b.fullId.msg);
+	});
+	_download->start(std::move(entries), folder);
+	_list->selectionAction(SelectionAction::Clear);
+}
+
+std::shared_ptr<Memento> InnerWidget::makeMemento(Type type) const {
+	const auto key = _controller->key();
+	auto result = key.topic()
+		? std::make_shared<Memento>(key.topic(), type)
+		: key.sublist()
+		? std::make_shared<Memento>(key.sublist(), type)
+		: std::make_shared<Memento>(
+			key.peer(),
+			_controller->migratedPeerId(),
+			type);
+	result->setFilter(_filter.current());
+	return result;
+}
+
+void InnerWidget::switchType(Type type) {
+	if (type == this->type()) {
+		return;
+	}
+	const auto memento = makeMemento(type);
+	_controller->setSection(memento.get());
+	_type = type;
+	_scanLifetime.destroy();
+	_scan = nullptr;
+	rebuildList();
+}
+
 void InnerWidget::saveState(not_null<Memento*> memento) {
+	memento->setFilter(_filter.current());
 	_list->saveState(memento);
 }
 
 void InnerWidget::restoreState(not_null<Memento*> memento) {
+	if (memento->filter() != _filter.current()) {
+		_filter = memento->filter();
+		rebuildList();
+	}
 	_list->restoreState(memento);
 }
 
@@ -197,7 +497,12 @@ int InnerWidget::resizeGetHeight(int newWidth) {
 	if (_otherTypes) {
 		_otherTypes->resizeToWidth(newWidth);
 	}
-	_list->resizeToWidth(newWidth);
+	if (_filterBar) {
+		_filterBar->resizeToWidth(newWidth);
+	}
+	if (_list) {
+		_list->resizeToWidth(newWidth);
+	}
 	_empty->resizeToWidth(newWidth);
 	return recountHeight();
 }
@@ -214,6 +519,10 @@ int InnerWidget::recountHeight() {
 	if (_otherTypes) {
 		_otherTypes->moveToLeft(0, top);
 		top += _otherTypes->heightNoMargins() - st::lineWidth;
+	}
+	if (_filterBar) {
+		_filterBar->moveToLeft(0, top);
+		top += _filterBar->heightNoMargins();
 	}
 	auto listHeight = 0;
 	if (_list) {

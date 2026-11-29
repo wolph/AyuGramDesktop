@@ -12,10 +12,13 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "base/unique_qptr.h"
 #include "info/media/info_media_widget.h"
 #include "info/media/info_media_list_widget.h"
+#include "info/media/info_media_filter.h"
 
 namespace Ui {
 class VerticalLayout;
 class SearchFieldController;
+template <typename Widget>
+class SlideWrap;
 } // namespace Ui
 
 namespace Info {
@@ -27,6 +30,10 @@ namespace Info::Media {
 class Memento;
 class ListWidget;
 class EmptyWidget;
+class FilterBar;
+class MediaScan;
+class ScanProvider;
+class BulkDownload;
 
 class InnerWidget final : public Ui::RpWidget {
 public:
@@ -57,6 +64,21 @@ public:
 	[[nodiscard]] bool canZoomIn() const;
 	[[nodiscard]] bool canZoomOut() const;
 
+	[[nodiscard]] Type type() const;
+	[[nodiscard]] rpl::producer<Type> typeValue() const;
+	void switchType(Type type);
+
+	[[nodiscard]] MediaFilter filter() const;
+	void applyFilter(MediaFilter filter);
+	[[nodiscard]] bool canDownloadAll() const;
+	[[nodiscard]] bool downloadRunning() const;
+	void requestDownloadAll(std::optional<Type> only = std::nullopt);
+	void showDownloadBox(
+		const QString &folder,
+		std::optional<Type> only = std::nullopt);
+	void requestDownloadSelected();
+	void downloadSelected(const QString &folder);
+
 	~InnerWidget();
 
 protected:
@@ -73,17 +95,32 @@ private:
 	void setupOtherTypes();
 	void createOtherTypes();
 	void createTypeButtons();
-
-	Type type() const;
+	void setupFilterBar();
+	void setupDownload();
+	void chooseDownloadFolder(Fn<void(const QString &folder)> chosen);
+	void rebuildList();
+	void ensureScan();
+	void refreshScanStatus();
+	[[nodiscard]] std::shared_ptr<Memento> makeMemento(Type type) const;
 
 	object_ptr<ListWidget> setupList();
 
 	const not_null<Controller*> _controller;
+	const not_null<BulkDownload*> _download;
 
 	object_ptr<Ui::VerticalLayout> _otherTypes = { nullptr };
+	object_ptr<Ui::SlideWrap<FilterBar>> _filterBar = { nullptr };
 	object_ptr<ListWidget> _list = { nullptr };
 	object_ptr<EmptyWidget> _empty;
 
+	rpl::variable<Type> _type;
+	rpl::variable<MediaFilter> _filter;
+	MediaScan *_scan = nullptr;
+	ScanProvider *_scanProvider = nullptr;
+	rpl::lifetime _scanLifetime;
+
+	int _visibleTop = 0;
+	int _visibleBottom = 0;
 	bool _inResize = false;
 	bool _isStackBottom = false;
 
