@@ -8,11 +8,17 @@
 
 #include "ayu/features/link_health/link_health_store.h"
 #include "base/basic_types.h"
+#include "base/flat_set.h"
 #include "base/timer.h"
 #include "base/weak_ptr.h"
 #include "data/data_msg_id.h"
 
 #include <array>
+#include <deque>
+#include <map>
+#include <optional>
+#include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 namespace Main {
@@ -55,43 +61,60 @@ public:
 		crl::time invite,
 		crl::time name,
 		crl::time floodMargin);
+	void setNameWindowForTest(crl::time window);
 	[[nodiscard]] int pendingForTest() const;
+	[[nodiscard]] bool queuedForTest(
+		Kind kind,
+		const QString &identity) const;
 
 private:
-	struct Entry {
-		Kind kind = Kind::Other;
-		QString identity;
-		std::vector<FullMsgId> owners;
-	};
 	struct Key {
 		Kind kind = Kind::Other;
 		QString identity;
 
 		friend inline bool operator==(const Key &, const Key &) = default;
 	};
+	struct KeyHash {
+		[[nodiscard]] size_t operator()(const Key &key) const;
+	};
+	struct Entry {
+		uint64 order = 0;
+		base::flat_set<FullMsgId> owners;
+	};
+	struct LaneState {
+		std::unordered_map<Key, Entry, KeyHash> entries;
+		std::array<std::map<uint64, QString>, 3> byKind;
+		std::map<FullMsgId, std::vector<Key>> owned;
+	};
 
-	[[nodiscard]] std::vector<Entry> &lane(Lane which);
-	[[nodiscard]] bool inFlight(Kind kind, const QString &identity) const;
-	[[nodiscard]] bool wasTried(Kind kind, const QString &identity) const;
-	void markTried(Kind kind, const QString &identity);
-	void addOwner(
-		Kind kind,
-		const QString &identity,
-		FullMsgId owner,
-		Lane which);
-	void dropFromLanes(Kind kind, const QString &identity);
+	[[nodiscard]] LaneState &lane(Lane which);
+	[[nodiscard]] bool inFlight(const Key &key) const;
+	[[nodiscard]] bool needsRequest(const Key &key);
+	void addOwner(const Key &key, FullMsgId owner, Lane which);
+	void trimUnread();
+	void dropFromLane(LaneState &state, const Key &key);
+	void dropFromLanes(const Key &key);
+	void expireNameBudget(crl::time now);
+	[[nodiscard]] crl::time readyAt(Kind kind) const;
+	[[nodiscard]] std::optional<Key> pick(
+		const LaneState &state,
+		crl::time now,
+		crl::time &earliest) const;
 	void pump();
-	void send(Kind kind, const QString &identity);
-	void finish(Kind kind, const QString &identity, CheckResult result);
+	void send(Key key);
+	void finish(const Key &key, CheckResult result);
 
 	const not_null<Main::Session*> _session;
 	Request _request;
-	std::array<std::vector<Entry>, 2> _lanes;
-	std::vector<Key> _tried;
-	std::vector<Key> _inFlight;
+	std::array<LaneState, 2> _lanes;
+	std::unordered_set<Key, KeyHash> _tried;
+	std::optional<Key> _inFlight;
 	bool _inFlightIgnored = false;
+	uint64 _order = 0;
 	std::array<crl::time, 3> _interval = {};
 	std::array<crl::time, 3> _nextAllowed = {};
+	std::deque<crl::time> _nameSent;
+	crl::time _nameWindow = 0;
 	crl::time _floodMargin = 0;
 	crl::time _pausedUntil = 0;
 	base::Timer _timer;
