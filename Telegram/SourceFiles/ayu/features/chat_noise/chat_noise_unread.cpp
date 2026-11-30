@@ -13,6 +13,7 @@
 #include "ayu/features/filters/filters_cache_controller.h"
 #include "ayu/features/filters/filters_controller.h"
 #include "ayu/features/link_health/link_health.h"
+#include "core/application.h"
 #include "crl/crl_on_main.h"
 #include "data/data_forum.h"
 #include "data/data_forum_topic.h"
@@ -25,6 +26,7 @@
 #include "history/view/history_view_element.h"
 #include "main/main_session.h"
 #include "rpl/event_stream.h"
+#include "window/notifications_manager.h"
 
 #include <map>
 #include <memory>
@@ -206,12 +208,26 @@ void SendReadTill(not_null<History*> history, MsgId tillId) {
 	if (const auto &override = ReadTillOverride()) {
 		override(history, tillId);
 	} else {
-		history->owner().histories().readInboxTill(history, tillId);
+		history->owner().histories().readInboxTillKeepNotifications(
+			history,
+			tillId);
+	}
+}
+
+void ClearRunNotifications(
+		not_null<History*> history,
+		const std::vector<not_null<HistoryItem*>> &run) {
+	auto &notifications = Core::App().notifications();
+	for (const auto item : run) {
+		history->removeNotification(item);
+		notifications.clearFromItem(item);
 	}
 }
 
 void ReadLeadingRun(not_null<History*> history) {
-	if (!Counted(history) || history->unreadCount() <= 0) {
+	if (!Counted(history)
+		|| !FactsFor(history->peer).groupOrChannel
+		|| history->unreadCount() <= 0) {
 		return;
 	} else if (!ReadsAllowedFor(history)) {
 		return;
@@ -221,15 +237,24 @@ void ReadLeadingRun(not_null<History*> history) {
 		return;
 	}
 	auto list = std::vector<UnreadItem>();
+	auto run = std::vector<not_null<HistoryItem*>>();
 	for (const auto item : loaded.items) {
 		if (IncomingUnread(item, history)) {
 			list.push_back({ .id = item->id, .hidden = VerdictOf(item) });
+			run.push_back(item);
 		}
 	}
 	const auto till = LeadingHiddenRunEnd(list);
-	if (till > history->inboxReadTillId()) {
-		SendReadTill(history, till);
+	if (till <= history->inboxReadTillId()) {
+		return;
 	}
+	SendReadTill(history, till);
+	run.erase(
+		ranges::remove_if(run, [&](not_null<HistoryItem*> item) {
+			return item->id > till;
+		}),
+		end(run));
+	ClearRunNotifications(history, run);
 }
 
 void Schedule(SessionState &state);

@@ -249,6 +249,13 @@ void Histories::readInboxTill(not_null<HistoryItem*> item) {
 }
 
 void Histories::readInboxTill(not_null<History*> history, MsgId tillId) {
+	Core::App().notifications().clearIncomingFromHistory(history);
+	readInboxTill(history, tillId, false);
+}
+
+void Histories::readInboxTillKeepNotifications(
+		not_null<History*> history,
+		MsgId tillId) {
 	readInboxTill(history, tillId, false);
 }
 
@@ -278,8 +285,6 @@ void Histories::readInboxTill(
 			}
 		}
 	});
-
-	Core::App().notifications().clearIncomingFromHistory(history);
 
 	const auto needsRequest = history->readInboxTillNeedsRequest(tillId);
 	if (!needsRequest && !force) {
@@ -350,6 +355,7 @@ void Histories::readInboxOnNewMessage(not_null<HistoryItem*> item) {
 	if (!item->isRegular()) {
 		readClientSideMessage(item);
 	} else {
+		Core::App().notifications().clearIncomingFromHistory(item->history());
 		readInboxTill(item->history(), item->id, true);
 	}
 }
