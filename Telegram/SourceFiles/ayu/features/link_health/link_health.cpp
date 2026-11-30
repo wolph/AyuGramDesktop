@@ -510,6 +510,24 @@ bool HasOnlyDeadLinks(not_null<HistoryItem*> item) {
 	return Ensure(state, item).onlyDead;
 }
 
+bool HasPendingLinks(not_null<HistoryItem*> item) {
+	auto &state = StateFor(&item->history()->session());
+	const auto &store = Store::Instance();
+	auto pending = false;
+	for (const auto &link : Ensure(state, item).links) {
+		if (!Checkable(link)) {
+			return false;
+		}
+		const auto status = store.status(link.kind, link.identity);
+		if (status == Status::Unchecked) {
+			pending = true;
+		} else if (!NotWorking(status)) {
+			return false;
+		}
+	}
+	return pending;
+}
+
 rpl::producer<FullMsgId> itemChanges() {
 	return ItemStream().events();
 }

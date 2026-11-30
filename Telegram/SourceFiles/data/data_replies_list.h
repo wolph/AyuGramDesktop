@@ -50,6 +50,9 @@ public:
 
 	void setInboxReadTill(MsgId readTillId, std::optional<int> unreadCount);
 	[[nodiscard]] MsgId inboxReadTillId() const;
+	[[nodiscard]] const std::vector<MsgId> &loadedIds() const {
+		return _list;
+	}
 	[[nodiscard]] MsgId computeInboxReadTillFull() const;
 
 	void setOutboxReadTill(MsgId readTillId);

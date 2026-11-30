@@ -121,6 +121,7 @@ public:
 
 	void setRealRootId(MsgId realId);
 	void readTillEnd();
+	[[nodiscard]] bool applyHiddenUnreadChange(Fn<void()> change);
 	void requestChatListMessage();
 
 	void applyTopic(const MTPDforumTopic &data);

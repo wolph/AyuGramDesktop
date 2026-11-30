@@ -37,6 +37,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include <QtSvg/QSvgRenderer>
 
+// AyuGram includes
+#include "ayu/features/chat_noise/chat_noise_unread.h"
+
 namespace Data {
 namespace {
 
@@ -387,6 +390,16 @@ void ForumTopic::subscribeToUnreadChanges() {
 
 void ForumTopic::readTillEnd() {
 	_replies->readTill(_lastKnownServerMessageId);
+}
+
+bool ForumTopic::applyHiddenUnreadChange(Fn<void()> change) {
+	if (inUnreadChangeBlock()) {
+		return false;
+	}
+	_forum->recentTopicsInvalidate(this);
+	const auto notifier = unreadStateChangeNotifier(true);
+	change();
+	return true;
 }
 
 void ForumTopic::applyTopic(const MTPDforumTopic &data) {
@@ -929,6 +942,10 @@ Dialogs::UnreadState ForumTopic::unreadStateFor(
 		bool known) const {
 	auto result = Dialogs::UnreadState();
 	const auto muted = this->muted();
+	count = std::max(
+		count - AyuFeatures::ChatNoise::HiddenUnreadCount(
+			const_cast<ForumTopic*>(this)),
+		0);
 	result.messages = count;
 	result.chats = count ? 1 : 0;
 	result.mentions = unreadMentions().has() ? 1 : 0;

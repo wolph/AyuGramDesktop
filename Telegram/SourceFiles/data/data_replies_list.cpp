@@ -25,6 +25,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 // AyuGram includes
 #include "ayu/ayu_settings.h"
+#include "ayu/features/chat_noise/chat_noise_unread.h"
 #include "ayu/features/link_health/link_health.h"
 
 
@@ -678,7 +679,10 @@ void RepliesList::loadAfter() {
 }
 
 bool RepliesList::processMessagesIsEmpty(const MTPmessages_Messages &result) {
-	const auto guard = gsl::finally([&] { _listChanges.fire({}); });
+	const auto guard = gsl::finally([&] {
+		_listChanges.fire({});
+		AyuFeatures::ChatNoise::ThreadUnreadChanged(_history, _rootId);
+	});
 
 	auto &owner = _history->owner();
 	const auto list = result.match([&](
@@ -804,6 +808,7 @@ void RepliesList::setInboxReadTill(
 			_history,
 			_rootId,
 			_inboxReadTillId);
+		AyuFeatures::ChatNoise::ThreadUnreadChanged(_history, _rootId);
 	}
 	if (_skippedAfter == 0
 		&& !_list.empty()

@@ -104,6 +104,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 // AyuGram includes
 #include "ayu/ayu_settings.h"
+#include "ayu/features/chat_noise/chat_noise_unread.h"
 #include "ayu/features/message_shot/message_shot.h"
 #include "base/unixtime.h"
 
@@ -2154,6 +2155,11 @@ void ChatWidget::refreshTopBarActiveChat() {
 
 void ChatWidget::refreshUnreadCountBadge(std::optional<int> count) {
 	if (count.has_value()) {
+		if (_topic) {
+			*count = std::max(
+				*count - AyuFeatures::ChatNoise::HiddenUnreadCount(_topic),
+				0);
+		}
 		_cornerButtons.updateJumpDownVisibility(count);
 	}
 }
@@ -2902,6 +2908,13 @@ void ChatWidget::setReplies(std::shared_ptr<Data::RepliesList> replies) {
 	) | rpl::on_next([=](std::optional<int> count) {
 		refreshUnreadCountBadge(count);
 	}, lifetime());
+
+	AyuFeatures::ChatNoise::hiddenUnreadChanges(
+	) | rpl::filter([=](not_null<Data::Thread*> thread) {
+		return _topic && (thread.get() == _topic);
+	}) | rpl::on_next([=] {
+		unreadCountUpdated();
+	}, _repliesLifetime);
 
 	unreadCountUpdated();
 

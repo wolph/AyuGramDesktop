@@ -184,6 +184,9 @@ public:
 protected:
 	void notifyUnreadStateChange(const UnreadState &wasState);
 	inline auto unreadStateChangeNotifier(bool required);
+	[[nodiscard]] bool inUnreadChangeBlock() const {
+		return (_flags & Flag::InUnreadChangeBlock);
+	}
 
 	[[nodiscard]] int lookupPinnedIndex(FilterId filterId) const;
 

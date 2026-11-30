@@ -59,6 +59,7 @@ void RecordResolvedName(
 	const MTPcontacts_ResolvedPeer &result);
 [[nodiscard]] bool OnlyDeadLinks(const std::vector<Link> &links);
 [[nodiscard]] bool HasOnlyDeadLinks(not_null<HistoryItem*> item);
+[[nodiscard]] bool HasPendingLinks(not_null<HistoryItem*> item);
 [[nodiscard]] rpl::producer<FullMsgId> itemChanges();
 [[nodiscard]] TextWithEntities DecorateLinks(
 	TextWithEntities text,

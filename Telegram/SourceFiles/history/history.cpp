@@ -85,6 +85,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 // AyuGram includes
 #include "ayu/ayu_settings.h"
 #include "ayu/ayu_state.h"
+#include "ayu/features/chat_noise/chat_noise_unread.h"
 #include "ayu/features/link_health/link_health.h"
 
 
@@ -1862,6 +1863,7 @@ void History::addOlderSlice(const QVector<MTPMessage> &slice) {
 	}
 	checkLocalMessages();
 	checkLastMessage();
+	AyuFeatures::ChatNoise::ThreadUnreadChanged(this, MsgId());
 }
 
 void History::addCreatedOlderSlice(
@@ -1915,6 +1917,7 @@ void History::addNewerSlice(const QVector<MTPMessage> &slice) {
 
 	checkLocalMessages();
 	checkLastMessage();
+	AyuFeatures::ChatNoise::ThreadUnreadChanged(this, MsgId());
 }
 
 void History::checkLastMessage() {
@@ -2318,6 +2321,26 @@ void History::setUnreadCount(int newUnreadCount) {
 	if (isLinkedCommunityMember()) {
 		_communityInfo->oneUnreadStateChanged();
 	}
+}
+
+bool History::applyHiddenUnreadChange(Fn<void()> change) {
+	if (inUnreadChangeBlock()) {
+		return false;
+	}
+	{
+		const auto notifier = unreadStateChangeNotifier(
+			useMyUnreadInParent());
+		change();
+	}
+	if (!inChatList()) {
+		session().changes().historyUpdated(
+			this,
+			UpdateFlag::UnreadView);
+	}
+	if (isLinkedCommunityMember()) {
+		_communityInfo->oneUnreadStateChanged();
+	}
+	return true;
 }
 
 void History::setUnreadMark(bool unread) {
@@ -2803,8 +2826,11 @@ Dialogs::BadgesState History::adjustBadgesStateByFolder(
 
 Dialogs::UnreadState History::computeUnreadState() const {
 	auto result = Dialogs::UnreadState();
-	const auto count = _unreadCount.value_or(0);
-	const auto mark = !count && unreadMark();
+	const auto server = _unreadCount.value_or(0);
+	const auto hidden = AyuFeatures::ChatNoise::HiddenUnreadCount(
+		const_cast<History*>(this));
+	const auto count = std::max(server - hidden, 0);
+	const auto mark = !server && unreadMark();
 	const auto muted = this->muted();
 	result.messages = count;
 	result.chats = count ? 1 : 0;
@@ -3740,6 +3766,7 @@ void History::validateMonoAndForumUnread(MsgId readTillId) {
 
 void History::setInboxReadTill(MsgId upTo) {
 	AyuFeatures::LinkHealth::ItemsReadTill(this, upTo);
+	AyuFeatures::ChatNoise::ThreadUnreadChanged(this, MsgId());
 	if (_inboxReadBefore) {
 		tryMarkForumIntervalRead(*_inboxReadBefore, upTo + 1);
 		tryMarkMonoforumIntervalRead(*_inboxReadBefore, upTo + 1);
