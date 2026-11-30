@@ -15,6 +15,7 @@
 
 class History;
 class HistoryItem;
+class PeerData;
 
 namespace Data {
 class Thread;
@@ -52,6 +53,7 @@ struct LoadedRange {
 [[nodiscard]] LoadedUnread CollectLoadedUnread(
 	not_null<Data::Thread*> thread);
 void ThreadUnreadChanged(not_null<History*> history, MsgId topicRootId);
+void DeadLinksTurnedOn(not_null<PeerData*> peer);
 [[nodiscard]] rpl::producer<not_null<Data::Thread*>> hiddenUnreadChanges();
 
 using ReadTill = Fn<void(not_null<History*> history, MsgId tillId)>;

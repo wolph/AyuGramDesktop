@@ -11,6 +11,7 @@
 #include "ayu/features/chat_noise/chat_noise_settings.h"
 #include "ayu/features/link_health/link_health_checker.h"
 #include "crl/crl_on_main.h"
+#include "data/data_groups.h"
 #include "data/data_peer.h"
 #include "data/data_session.h"
 #include "history/history.h"
@@ -39,6 +40,13 @@ struct ItemLinks {
 struct PendingEdit {
 	not_null<HistoryItem*> item;
 	bool wasOnlyDead = false;
+};
+
+enum class LinksVerdict : uchar {
+	None,
+	Dead,
+	Pending,
+	Visible,
 };
 
 using ItemSet = std::unordered_set<const HistoryItem*>;
@@ -305,6 +313,60 @@ void WantAll(
 	return ranges::any_of(entry.links, Checkable);
 }
 
+[[nodiscard]] LinksVerdict VerdictOf(const ItemLinks &entry) {
+	if (entry.links.empty()) {
+		return LinksVerdict::None;
+	}
+	const auto &store = Store::Instance();
+	auto pending = false;
+	for (const auto &link : entry.links) {
+		if (!Checkable(link)) {
+			return LinksVerdict::Visible;
+		}
+		const auto status = store.status(link.kind, link.identity);
+		if (status == Status::Unchecked) {
+			pending = true;
+		} else if (!NotWorking(status)) {
+			return LinksVerdict::Visible;
+		}
+	}
+	return pending ? LinksVerdict::Pending : LinksVerdict::Dead;
+}
+
+[[nodiscard]] LinksVerdict UnitVerdict(
+		SessionState &state,
+		not_null<HistoryItem*> item) {
+	const auto group = item->history()->owner().groups().find(item);
+	if (!group) {
+		return VerdictOf(Ensure(state, item));
+	}
+	auto result = LinksVerdict::None;
+	for (const auto member : group->items) {
+		const auto verdict = VerdictOf(Ensure(state, member));
+		if (verdict == LinksVerdict::Visible) {
+			return verdict;
+		}
+		result = std::max(result, verdict);
+	}
+	return result;
+}
+
+[[nodiscard]] bool GroupOnlyDead(
+		SessionState &state,
+		not_null<const Data::Group*> group) {
+	auto any = false;
+	for (const auto member : group->items) {
+		const auto &entry = Ensure(state, member);
+		if (entry.links.empty()) {
+			continue;
+		} else if (!entry.onlyDead) {
+			return false;
+		}
+		any = true;
+	}
+	return any;
+}
+
 void Record(
 		not_null<Main::Session*> session,
 		Kind kind,
@@ -507,25 +569,15 @@ bool OnlyDeadLinks(const std::vector<Link> &links) {
 
 bool HasOnlyDeadLinks(not_null<HistoryItem*> item) {
 	auto &state = StateFor(&item->history()->session());
-	return Ensure(state, item).onlyDead;
+	const auto group = item->history()->owner().groups().find(item);
+	return group
+		? GroupOnlyDead(state, group)
+		: Ensure(state, item).onlyDead;
 }
 
 bool HasPendingLinks(not_null<HistoryItem*> item) {
 	auto &state = StateFor(&item->history()->session());
-	const auto &store = Store::Instance();
-	auto pending = false;
-	for (const auto &link : Ensure(state, item).links) {
-		if (!Checkable(link)) {
-			return false;
-		}
-		const auto status = store.status(link.kind, link.identity);
-		if (status == Status::Unchecked) {
-			pending = true;
-		} else if (!NotWorking(status)) {
-			return false;
-		}
-	}
-	return pending;
+	return (UnitVerdict(state, item) == LinksVerdict::Pending);
 }
 
 rpl::producer<FullMsgId> itemChanges() {

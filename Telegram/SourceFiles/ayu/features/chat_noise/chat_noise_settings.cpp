@@ -9,6 +9,7 @@
 
 #include "ayu/ayu_settings.h"
 #include "ayu/features/chat_noise/chat_noise.h"
+#include "ayu/features/chat_noise/chat_noise_unread.h"
 #include "ayu/utils/telegram_helpers.h"
 #include "data/data_channel.h"
 #include "data/data_chat.h"
@@ -77,6 +78,9 @@ void Toggle(not_null<PeerData*> peer, Filter filter) {
 		enabled ? Override::Off : Override::On);
 	ChangesStream().fire({});
 	NotifyVerdictChanges(peer);
+	if (filter == Filter::DeadLinks && !enabled) {
+		DeadLinksTurnedOn(peer);
+	}
 }
 
 rpl::producer<> changes() {

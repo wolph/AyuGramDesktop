@@ -18,6 +18,7 @@
 #include "data/data_forum.h"
 #include "data/data_forum_topic.h"
 #include "data/data_histories.h"
+#include "data/data_peer.h"
 #include "data/data_replies_list.h"
 #include "data/data_session.h"
 #include "data/data_thread.h"
@@ -46,6 +47,7 @@ struct SessionState {
 	const not_null<Main::Session*> session;
 	std::map<Key, int> counts;
 	std::set<Key> dirty;
+	std::set<Key> queued;
 	std::set<not_null<History*>> runs;
 	std::set<not_null<Data::Forum*>> forums;
 	bool scheduled = false;
@@ -257,6 +259,17 @@ void ReadLeadingRun(not_null<History*> history) {
 	ClearRunNotifications(history, run);
 }
 
+void QueueUnreadLinks(not_null<Data::Thread*> thread) {
+	if (!Enabled(thread->owningHistory()->peer, Filter::DeadLinks)) {
+		return;
+	}
+	for (const auto item : Collect(thread).items) {
+		if (IncomingUnread(item, thread)) {
+			LinkHealth::ItemUnreadIncoming(item);
+		}
+	}
+}
+
 void Schedule(SessionState &state);
 
 void Refresh(SessionState &state, const Key &key) {
@@ -296,6 +309,11 @@ void Flush(not_null<Main::Session*> session) {
 	state->scheduled = false;
 	for (const auto &key : base::take(state->dirty)) {
 		Refresh(*state, key);
+	}
+	for (const auto &key : base::take(state->queued)) {
+		if (const auto thread = ThreadOf(key)) {
+			QueueUnreadLinks(thread);
+		}
 	}
 	for (const auto history : base::take(state->runs)) {
 		ReadLeadingRun(history);
@@ -484,6 +502,8 @@ int HiddenUnreadCount(not_null<Data::Thread*> thread) {
 	if (const auto topic = thread->asTopic()) {
 		WatchForum(state, topic->forum());
 	}
+	state.queued.insert(key);
+	Schedule(state);
 	return count;
 }
 
@@ -507,6 +527,18 @@ void ThreadUnreadChanged(not_null<History*> history, MsgId topicRootId) {
 	if (!topicRootId) {
 		state->runs.insert(history);
 	}
+}
+
+void DeadLinksTurnedOn(not_null<PeerData*> peer) {
+	const auto state = StateIf(&peer->session());
+	const auto history = peer->owner().historyLoaded(peer);
+	if (!state || !history) {
+		return;
+	}
+	for (const auto &key : KeysOf(*state, history)) {
+		state->queued.insert(key);
+	}
+	Schedule(*state);
 }
 
 rpl::producer<not_null<Data::Thread*>> hiddenUnreadChanges() {
