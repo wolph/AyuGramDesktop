@@ -83,6 +83,13 @@ std::optional<uint64> RepeatKey(const TextWithEntities &text) {
 
 bool RepeatIndex::isRepeat(ThreadKey thread, uint64 key, FullMsgId unit) {
 	const auto slot = Slot(thread, key);
+	if (const auto owned = _slots.find(unit); owned != end(_slots)) {
+		if (owned->second == slot) {
+			return false;
+		}
+		_keepers.erase(owned->second);
+		_slots.erase(owned);
+	}
 	const auto [i, inserted] = _keepers.emplace(slot, unit);
 	if (inserted) {
 		_slots.emplace(unit, slot);

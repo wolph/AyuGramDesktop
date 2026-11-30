@@ -26,13 +26,18 @@
 namespace AyuFeatures::ChatNoise {
 namespace {
 
-using Registry = std::unordered_map<
-	not_null<History*>,
-	std::unordered_set<const HistoryItem*>>;
+struct Bucket {
+	Main::Session *session = nullptr;
+	std::unordered_set<const HistoryItem*> items;
+};
+
+using Registry = std::unordered_map<not_null<History*>, Bucket>;
 
 struct RepeatState {
 	std::optional<uint64> key;
 	FullMsgId unit;
+	int groupSize = 0;
+	Main::Session *session = nullptr;
 
 	friend inline bool operator==(
 		const RepeatState &,
@@ -69,6 +74,23 @@ struct RepeatState {
 	return result;
 }
 
+void ClearSession(not_null<Main::Session*> session) {
+	auto &states = RepeatStates();
+	for (auto i = begin(states); i != end(states);) {
+		if (i->second.session == session) {
+			Repeats().forget(i->second.unit);
+			i = states.erase(i);
+		} else {
+			++i;
+		}
+	}
+	const auto ofSession = [&](const auto &entry) {
+		return entry.second.session == session;
+	};
+	std::erase_if(MembershipItems(), ofSession);
+	std::erase_if(RepeatHidden(), ofSession);
+}
+
 void SubscribeToRemoval(not_null<Main::Session*> session) {
 	if (!Subscribed().emplace(session.get()).second) {
 		return;
@@ -78,6 +100,7 @@ void SubscribeToRemoval(not_null<Main::Session*> session) {
 		ItemRemoved(item);
 	}, session->lifetime());
 	session->lifetime().add([=] {
+		ClearSession(session);
 		Subscribed().erase(session.get());
 	});
 }
@@ -118,13 +141,26 @@ void NotifyLater(not_null<PeerData*> peer) {
 	return result;
 }
 
-[[nodiscard]] RepeatState ComputeRepeatState(not_null<HistoryItem*> item) {
-	const auto group = item->history()->owner().groups().find(item);
+[[nodiscard]] FullMsgId UnitOf(
+		not_null<HistoryItem*> item,
+		const Data::Group *group) {
+	return (group && !group->items.empty())
+		? group->items.front()->fullId()
+		: item->fullId();
+}
+
+[[nodiscard]] int GroupSizeOf(const Data::Group *group) {
+	return group ? int(group->items.size()) : 0;
+}
+
+[[nodiscard]] RepeatState ComputeRepeatState(
+		not_null<HistoryItem*> item,
+		const Data::Group *group) {
 	return {
 		.key = RepeatKey(TextOf(item, group)),
-		.unit = (group && !group->items.empty())
-			? group->items.front()->fullId()
-			: item->fullId(),
+		.unit = UnitOf(item, group),
+		.groupSize = GroupSizeOf(group),
+		.session = &item->history()->session(),
 	};
 }
 
@@ -132,15 +168,17 @@ void MarkRepeatHidden(not_null<const HistoryItem*> item, bool hidden) {
 	auto &items = RepeatHidden();
 	const auto history = item->history();
 	if (hidden) {
-		items[history].insert(item);
+		auto &bucket = items[history];
+		bucket.session = &history->session();
+		bucket.items.insert(item);
 		return;
 	}
 	const auto i = items.find(history);
 	if (i == end(items)) {
 		return;
 	}
-	i->second.erase(item);
-	if (i->second.empty()) {
+	i->second.items.erase(item);
+	if (i->second.items.empty()) {
 		items.erase(i);
 	}
 }
@@ -151,8 +189,8 @@ void RemoveMembership(not_null<const HistoryItem*> item) {
 	if (i == end(items)) {
 		return;
 	}
-	const auto removed = (i->second.erase(item) > 0);
-	if (i->second.empty()) {
+	const auto removed = (i->second.items.erase(item) > 0);
+	if (i->second.items.empty()) {
 		items.erase(i);
 	}
 	const auto peer = item->history()->peer;
@@ -193,9 +231,6 @@ void RefreshRepeats(not_null<HistoryItem*> item) {
 		if (i == end(states)) {
 			continue;
 		}
-		if (ComputeRepeatState(member) == i->second) {
-			continue;
-		}
 		keeperLost = keeperLost || Repeats().isKeeper(i->second.unit);
 		Repeats().forget(i->second.unit);
 		states.erase(i);
@@ -212,11 +247,24 @@ bool IsRepeat(not_null<HistoryItem*> item) {
 	if (item->out() || !Enabled(item->history()->peer, Filter::Repeats)) {
 		return false;
 	}
+	const auto group = item->history()->owner().groups().find(item);
 	auto &states = RepeatStates();
 	auto i = states.find(item);
+	if (i != end(states)
+		&& (i->second.unit != UnitOf(item, group)
+			|| i->second.groupSize != GroupSizeOf(group))) {
+		if (Repeats().isKeeper(i->second.unit)) {
+			Repeats().forget(i->second.unit);
+			NotifyLater(item->history()->peer);
+		}
+		states.erase(i);
+		i = end(states);
+	}
 	if (i == end(states)) {
 		SubscribeToRemoval(&item->history()->session());
-		i = states.emplace(item.get(), ComputeRepeatState(item)).first;
+		i = states.emplace(
+			item.get(),
+			ComputeRepeatState(item, group)).first;
 	}
 	const auto &state = i->second;
 	const auto repeat = state.key
@@ -251,14 +299,14 @@ bool HasHidden(not_null<PeerData*> peer) {
 	const auto &members = MembershipItems();
 	const auto i = members.find(history);
 	if ((i != end(members))
-		&& !i->second.empty()
+		&& !i->second.items.empty()
 		&& Enabled(peer, Filter::Membership)) {
 		return true;
 	}
 	const auto &repeats = RepeatHidden();
 	const auto j = repeats.find(history);
 	return (j != end(repeats))
-		&& !j->second.empty()
+		&& !j->second.items.empty()
 		&& Enabled(peer, Filter::Repeats);
 }
 
@@ -266,7 +314,9 @@ void ItemChanged(not_null<HistoryItem*> item) {
 	const auto history = item->history();
 	if (item->ayuMembership() == Membership::AboutOther) {
 		SubscribeToRemoval(&history->session());
-		MembershipItems()[history].insert(item);
+		auto &bucket = MembershipItems()[history];
+		bucket.session = &history->session();
+		bucket.items.insert(item);
 	} else {
 		RemoveMembership(item);
 	}
