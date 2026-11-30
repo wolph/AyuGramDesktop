@@ -32,8 +32,22 @@ struct LoadedUnread {
 	bool fromPointer = false;
 };
 
+struct LoadedEntry {
+	MsgId id = 0;
+	bool regular = false;
+};
+
+struct LoadedRange {
+	std::vector<int> indices;
+	bool fromPointer = false;
+};
+
 [[nodiscard]] MsgId LeadingHiddenRunEnd(
 	const std::vector<UnreadItem> &unreadAscending);
+[[nodiscard]] LoadedRange WalkLoadedBottomUp(
+	const std::vector<LoadedEntry> &bottomUp,
+	MsgId till,
+	bool loadedAtTop);
 [[nodiscard]] int HiddenUnreadCount(not_null<Data::Thread*> thread);
 [[nodiscard]] LoadedUnread CollectLoadedUnread(
 	not_null<Data::Thread*> thread);
@@ -45,5 +59,8 @@ void SetReadTillForTest(ReadTill readTill);
 
 using LoadedSource = Fn<LoadedUnread(not_null<Data::Thread*> thread)>;
 void SetLoadedSourceForTest(LoadedSource source);
+
+using ReadsAllowed = Fn<bool(not_null<History*> history)>;
+void SetReadsAllowedForTest(ReadsAllowed allowed);
 
 } // namespace AyuFeatures::ChatNoise

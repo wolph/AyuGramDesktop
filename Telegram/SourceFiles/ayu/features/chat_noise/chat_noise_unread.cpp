@@ -74,6 +74,18 @@ using States = std::unordered_map<
 	return result;
 }
 
+[[nodiscard]] ReadsAllowed &ReadsAllowedOverride() {
+	static auto result = ReadsAllowed();
+	return result;
+}
+
+[[nodiscard]] bool ReadsAllowedFor(not_null<History*> history) {
+	if (const auto &override = ReadsAllowedOverride()) {
+		return override(history);
+	}
+	return AyuSettings::ghost(&history->session()).sendReadMessages();
+}
+
 [[nodiscard]] SessionState *StateIf(not_null<Main::Session*> session) {
 	const auto &states = AllStates();
 	const auto i = states.find(session);
@@ -107,23 +119,37 @@ using States = std::unordered_map<
 	return item->isRegular() && !item->out() && item->unread(thread);
 }
 
-[[nodiscard]] bool CollectBlocks(
-		not_null<History*> history,
-		MsgId till,
-		std::vector<not_null<HistoryItem*>> &items) {
-	for (auto b = history->blocks.rbegin(); b != history->blocks.rend(); ++b) {
-		const auto &messages = (*b)->messages;
-		for (auto m = messages.rbegin(); m != messages.rend(); ++m) {
-			const auto item = (*m)->data();
-			if (!item->isRegular()) {
-				continue;
-			} else if (item->id <= till) {
-				return true;
+[[nodiscard]] LoadedUnread CollectBlocks(not_null<History*> history) {
+	const auto till = history->inboxReadTillId();
+	auto entries = std::vector<LoadedEntry>();
+	auto items = std::vector<not_null<HistoryItem*>>();
+	const auto add = [&](not_null<HistoryItem*> item) {
+		const auto regular = item->isRegular();
+		entries.push_back({ .id = item->id, .regular = regular });
+		items.push_back(item);
+		return regular && (item->id <= till);
+	};
+	const auto walk = [&] {
+		const auto &blocks = history->blocks;
+		for (auto b = blocks.rbegin(); b != blocks.rend(); ++b) {
+			const auto &messages = (*b)->messages;
+			for (auto m = messages.rbegin(); m != messages.rend(); ++m) {
+				if (add((*m)->data())) {
+					return;
+				}
 			}
-			items.push_back(item);
 		}
+	};
+	walk();
+	const auto range = WalkLoadedBottomUp(
+		entries,
+		till,
+		history->loadedAtTop());
+	auto result = LoadedUnread{ .fromPointer = range.fromPointer };
+	for (const auto index : range.indices) {
+		result.items.push_back(items[index]);
 	}
-	return history->loadedAtTop();
+	return result;
 }
 
 [[nodiscard]] LoadedUnread CollectTopic(not_null<Data::ForumTopic*> topic) {
@@ -187,7 +213,7 @@ void SendReadTill(not_null<History*> history, MsgId tillId) {
 void ReadLeadingRun(not_null<History*> history) {
 	if (!Counted(history) || history->unreadCount() <= 0) {
 		return;
-	} else if (!AyuSettings::ghost(&history->session()).sendReadMessages()) {
+	} else if (!ReadsAllowedFor(history)) {
 		return;
 	}
 	const auto loaded = Collect(history);
@@ -288,6 +314,21 @@ void VerdictChanged(SessionState &state, not_null<History*> history) {
 	Schedule(state);
 }
 
+void FiltersChanged(SessionState &state) {
+	auto keys = std::vector<Key>();
+	keys.reserve(state.counts.size());
+	for (const auto &[key, count] : state.counts) {
+		keys.push_back(key);
+	}
+	for (const auto &key : keys) {
+		Refresh(state, key);
+		if (!key.second) {
+			state.runs.insert(key.first);
+		}
+	}
+	Schedule(state);
+}
+
 void ItemTouched(
 		SessionState &state,
 		not_null<const HistoryItem*> item,
@@ -325,10 +366,7 @@ void SubscribeSession(SessionState &state) {
 	}, state.lifetime);
 	FiltersCacheController::updates(
 	) | rpl::on_next([=] {
-		for (const auto &[key, count] : raw->counts) {
-			raw->dirty.insert(key);
-		}
-		Schedule(*raw);
+		FiltersChanged(*raw);
 	}, state.lifetime);
 }
 
@@ -388,6 +426,25 @@ MsgId LeadingHiddenRunEnd(const std::vector<UnreadItem> &unreadAscending) {
 	return result;
 }
 
+LoadedRange WalkLoadedBottomUp(
+		const std::vector<LoadedEntry> &bottomUp,
+		MsgId till,
+		bool loadedAtTop) {
+	auto result = LoadedRange{ .fromPointer = loadedAtTop };
+	for (auto i = 0; i != int(bottomUp.size()); ++i) {
+		const auto &entry = bottomUp[i];
+		if (!entry.regular) {
+			continue;
+		} else if (entry.id <= till) {
+			result.fromPointer = true;
+			break;
+		}
+		result.indices.push_back(i);
+	}
+	ranges::reverse(result.indices);
+	return result;
+}
+
 int HiddenUnreadCount(not_null<Data::Thread*> thread) {
 	if (!Counted(thread)) {
 		return 0;
@@ -413,13 +470,7 @@ LoadedUnread CollectLoadedUnread(not_null<Data::Thread*> thread) {
 	if (!history) {
 		return {};
 	}
-	auto result = LoadedUnread();
-	result.fromPointer = CollectBlocks(
-		history,
-		history->inboxReadTillId(),
-		result.items);
-	ranges::reverse(result.items);
-	return result;
+	return CollectBlocks(history);
 }
 
 void ThreadUnreadChanged(not_null<History*> history, MsgId topicRootId) {
@@ -443,6 +494,10 @@ void SetReadTillForTest(ReadTill readTill) {
 
 void SetLoadedSourceForTest(LoadedSource source) {
 	SourceOverride() = std::move(source);
+}
+
+void SetReadsAllowedForTest(ReadsAllowed allowed) {
+	ReadsAllowedOverride() = std::move(allowed);
 }
 
 } // namespace AyuFeatures::ChatNoise
