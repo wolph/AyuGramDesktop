@@ -229,6 +229,8 @@ set(ayugram_files
         ayu/features/chat_noise/chat_noise_repeats.h
         ayu/features/chat_noise/chat_noise_settings.cpp
         ayu/features/chat_noise/chat_noise_settings.h
+        ayu/features/link_health/link_health_checker.cpp
+        ayu/features/link_health/link_health_checker.h
         ayu/features/link_health/link_health_parse.cpp
         ayu/features/link_health/link_health_parse.h
         ayu/features/link_health/link_health_store.cpp
