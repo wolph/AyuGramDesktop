@@ -9107,3 +9107,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "ayu_DeadChatsChecking" = "Checking {done} / {total}";
 "ayu_DeadChatsEmpty" = "No dead chats found.";
 "ayu_DeadChatsTitle" = "Leave dead chats";
+
+"ayu_ChatNoiseHideMembership" = "Hide join and leave messages";
+"ayu_ChatNoiseHideRepeats" = "Hide repeated messages";
+"ayu_ChatNoiseHideDeadLinks" = "Hide messages with only dead links";

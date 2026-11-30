@@ -479,6 +479,37 @@ void AyuSettings::removeShadowBan(int64 id) {
 	}
 }
 
+AyuFeatures::ChatNoise::Override AyuSettings::chatNoiseOverride(
+		int64 dialogId,
+		AyuFeatures::ChatNoise::Filter filter) const {
+	const auto i = _chatNoiseOverrides.find(dialogId);
+	if (i == end(_chatNoiseOverrides)) {
+		return AyuFeatures::ChatNoise::Override::Auto;
+	}
+	const auto shift = 2 * int(filter);
+	return AyuFeatures::ChatNoise::Override((i->second >> shift) & 3);
+}
+
+void AyuSettings::setChatNoiseOverride(
+		int64 dialogId,
+		AyuFeatures::ChatNoise::Filter filter,
+		AyuFeatures::ChatNoise::Override value) {
+	const auto shift = 2 * int(filter);
+	const auto old = _chatNoiseOverrides.contains(dialogId)
+		? _chatNoiseOverrides[dialogId]
+		: 0;
+	const auto updated = (old & ~(3 << shift)) | (int(value) << shift);
+	if (updated == old) {
+		return;
+	}
+	if (updated == 0) {
+		_chatNoiseOverrides.erase(dialogId);
+	} else {
+		_chatNoiseOverrides[dialogId] = updated;
+	}
+	save();
+}
+
 void AyuSettings::validate() {
 	AyuSettings defaults;
 	auto modified = false;
@@ -1082,6 +1113,7 @@ void to_json(nlohmann::json &j, const AyuSettings &s) {
 		{"saveMessagesHistory", s._saveMessagesHistory.current()},
 		{"saveForBots", s._saveForBots.current()},
 		{"shadowBanIds", s._shadowBanIds},
+		{"chatNoiseOverrides", s._chatNoiseOverrides},
 		{"filtersEnabled", s._filtersEnabled.current()},
 		{"filtersEnabledInChats", s._filtersEnabledInChats.current()},
 		{"hideFromBlocked", s._hideFromBlocked.current()},
@@ -1186,6 +1218,7 @@ void from_json(const nlohmann::json &j, AyuSettings &s) {
 	s._saveMessagesHistory = j.value("saveMessagesHistory", defaults._saveMessagesHistory.current());
 	s._saveForBots = j.value("saveForBots", defaults._saveForBots.current());
 	s._shadowBanIds = j.value("shadowBanIds", defaults._shadowBanIds);
+	s._chatNoiseOverrides = j.value("chatNoiseOverrides", defaults._chatNoiseOverrides);
 	s._filtersEnabled = j.value("filtersEnabled", defaults._filtersEnabled.current());
 	s._filtersEnabledInChats = j.value("filtersEnabledInChats", defaults._filtersEnabledInChats.current());
 	s._hideFromBlocked = j.value("hideFromBlocked", defaults._hideFromBlocked.current());

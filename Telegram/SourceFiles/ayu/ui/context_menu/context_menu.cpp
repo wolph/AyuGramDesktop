@@ -13,6 +13,7 @@
 #include "ayu/ayu_settings.h"
 #include "ayu/ayu_state.h"
 #include "ayu/data/messages_storage.h"
+#include "ayu/features/chat_noise/chat_noise_settings.h"
 #include "ayu/features/filters/filters_controller.h"
 #include "ayu/features/forward/ayu_forward.h"
 #include "ayu/features/forward/ayu_forward_rich.h"
@@ -38,10 +39,12 @@
 #include "history/view/history_view_element.h"
 #include "main/main_session.h"
 #include "main/session/send_as_peers.h"
+#include "menu/menu_check_item.h"
 #include "styles/style_ayu_icons.h"
 #include "styles/style_layers.h"
 #include "styles/style_menu_icons.h"
 #include "ui/boxes/confirm_box.h"
+#include "ui/widgets/checkbox.h"
 #include "ui/widgets/popup_menu.h"
 #include "ui/widgets/menu/menu_add_action_callback_factory.h"
 #include "window/window_peer_menu.h"
@@ -260,7 +263,8 @@ void AddAyuGramActions(PeerData *peerData,
 	const auto showFilters = settings.filtersEnabled()
 		&& (!user || user->isBot());
 	const auto saveDeletedMessages = settings.saveDeletedMessages();
-	if (!showFilters && !saveDeletedMessages) {
+	const auto noiseShown = AyuFeatures::ChatNoise::FactsFor(peerData).groupOrChannel;
+	if (!showFilters && !saveDeletedMessages && !noiseShown) {
 		return;
 	}
 
@@ -273,6 +277,34 @@ void AddAyuGramActions(PeerData *peerData,
 		.icon = &st::menuIconGroupReactions,
 		.fillSubmenu = [=](not_null<Ui::PopupMenu*> menu) {
 			const auto addAction = Ui::Menu::CreateAddActionCallback(menu);
+			if (noiseShown) {
+				using namespace AyuFeatures::ChatNoise;
+				const auto addNoise = [&](Filter filter, const QString &text) {
+					addAction({
+						.text = text,
+						.handler = nullptr,
+						.icon = nullptr,
+						.make = [=](not_null<Ui::PopupMenu*> parent) {
+							auto item = base::make_unique_q<Menu::ItemWithCheck>(
+								parent->menu(),
+								parent->st().menu,
+								Ui::CreateChild<QAction>(parent->menu().get()),
+								nullptr,
+								nullptr);
+							item->action()->setText(text);
+							item->init(Enabled(peerData, filter));
+							item->clicks() | rpl::on_next([=] {
+								Toggle(peerData, filter);
+							}, item->lifetime());
+							return item;
+						},
+					});
+				};
+				addNoise(Filter::Membership, tr::ayu_ChatNoiseHideMembership(tr::now));
+				addNoise(Filter::Repeats, tr::ayu_ChatNoiseHideRepeats(tr::now));
+				addNoise(Filter::DeadLinks, tr::ayu_ChatNoiseHideDeadLinks(tr::now));
+				addAction({ .isSeparator = true });
+			}
 			if (showFilters) {
 				addAction(
 					tr::ayu_ViewFiltersMenuText(tr::now),
