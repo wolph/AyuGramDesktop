@@ -22,7 +22,7 @@
 #include <algorithm>
 #include <map>
 #include <memory>
-#include <set>
+#include <optional>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -52,7 +52,7 @@ struct SessionState {
 	std::unordered_map<QString, ItemSet> byIdentity;
 	std::unordered_map<uint64, ItemSet> byClick;
 	std::map<FullMsgId, int> onScreen;
-	std::set<FullMsgId> unread;
+	std::map<FullMsgId, MsgId> unread;
 	std::unordered_set<QString> pendingIdentities;
 	std::unordered_set<uint64> pendingClicks;
 	std::unordered_map<const HistoryItem*, PendingEdit> pendingEdits;
@@ -341,6 +341,43 @@ void FeedEntered(
 	send();
 }
 
+void ReleaseRead(
+		SessionState &state,
+		PeerId peerId,
+		MsgId upTo,
+		std::optional<MsgId> topicRootId) {
+	auto &unread = state.unread;
+	auto i = unread.lower_bound(FullMsgId(peerId, MsgId(0)));
+	while (i != end(unread)
+		&& i->first.peer == peerId
+		&& i->first.msg <= upTo) {
+		if (topicRootId && (i->second != *topicRootId)) {
+			++i;
+			continue;
+		}
+		const auto id = i->first;
+		i = unread.erase(i);
+		ReleaseLane(state, id, Lane::Unread);
+	}
+}
+
+void TrackUnread(not_null<HistoryItem*> item, MsgId rootId) {
+	const auto history = item->history();
+	if (!item->isRegular()
+		|| item->out()
+		|| !ChatNoise::Enabled(history->peer, ChatNoise::Filter::DeadLinks)) {
+		return;
+	}
+	const auto session = &history->session();
+	auto &state = StateFor(session);
+	const auto &entry = Ensure(state, item);
+	if (!HasCheckable(entry)) {
+		return;
+	}
+	state.unread.emplace(item->fullId(), rootId);
+	WantAll(session, entry, Lane::Unread);
+}
+
 } // namespace
 
 void ItemsOnScreen(
@@ -359,19 +396,13 @@ void ItemsOnScreen(
 
 void ItemUnreadIncoming(not_null<HistoryItem*> item) {
 	const auto history = item->history();
-	if (!item->isRegular()
-		|| item->out()
-		|| !ChatNoise::Enabled(history->peer, ChatNoise::Filter::DeadLinks)) {
-		return;
-	}
-	const auto session = &history->session();
-	auto &state = StateFor(session);
-	const auto &entry = Ensure(state, item);
-	if (!HasCheckable(entry)) {
-		return;
-	}
-	state.unread.insert(item->fullId());
-	WantAll(session, entry, Lane::Unread);
+	TrackUnread(item, history->isForum() ? item->topicRootId() : MsgId());
+}
+
+void ItemUnreadIncomingInTopicForTest(
+		not_null<HistoryItem*> item,
+		MsgId rootId) {
+	TrackUnread(item, rootId);
 }
 
 void ItemRead(not_null<HistoryItem*> item) {
@@ -383,17 +414,29 @@ void ItemRead(not_null<HistoryItem*> item) {
 }
 
 void ItemsReadTill(not_null<History*> history, MsgId upTo) {
-	const auto state = StateIf(&history->session());
-	if (!state || state->unread.empty()) {
+	if (history->isForum() && !history->peer->useSubsectionTabs()) {
 		return;
 	}
-	const auto peerId = history->peer->id;
-	auto i = state->unread.lower_bound(FullMsgId(peerId, MsgId(0)));
-	while (i != end(state->unread) && i->peer == peerId && i->msg <= upTo) {
-		const auto id = *i;
-		i = state->unread.erase(i);
-		ReleaseLane(*state, id, Lane::Unread);
+	if (const auto state = StateIf(&history->session())) {
+		ReleaseRead(*state, history->peer->id, upTo, std::nullopt);
 	}
+}
+
+void TopicItemsReadTill(
+		not_null<History*> history,
+		MsgId rootId,
+		MsgId upTo) {
+	if (!rootId) {
+		return;
+	}
+	if (const auto state = StateIf(&history->session())) {
+		ReleaseRead(*state, history->peer->id, upTo, rootId);
+	}
+}
+
+int UnreadTrackedForTest(not_null<Main::Session*> session) {
+	const auto state = StateIf(session);
+	return state ? int(state->unread.size()) : 0;
 }
 
 void ItemTextChanged(not_null<HistoryItem*> item) {

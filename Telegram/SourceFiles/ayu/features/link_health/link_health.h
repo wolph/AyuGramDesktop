@@ -31,8 +31,16 @@ void ItemsOnScreen(
 	not_null<History*> history,
 	const std::vector<not_null<HistoryItem*>> &items);
 void ItemUnreadIncoming(not_null<HistoryItem*> item);
+void ItemUnreadIncomingInTopicForTest(
+	not_null<HistoryItem*> item,
+	MsgId rootId);
 void ItemRead(not_null<HistoryItem*> item);
 void ItemsReadTill(not_null<History*> history, MsgId upTo);
+void TopicItemsReadTill(
+	not_null<History*> history,
+	MsgId rootId,
+	MsgId upTo);
+[[nodiscard]] int UnreadTrackedForTest(not_null<Main::Session*> session);
 void ItemTextChanged(not_null<HistoryItem*> item);
 void RecordClick(const QString &url);
 void RecordInviteResult(

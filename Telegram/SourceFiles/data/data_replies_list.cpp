@@ -25,6 +25,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 // AyuGram includes
 #include "ayu/ayu_settings.h"
+#include "ayu/features/link_health/link_health.h"
 
 
 namespace Data {
@@ -799,6 +800,10 @@ void RepliesList::setInboxReadTill(
 	const auto changed = (newReadTillId > _inboxReadTillId);
 	if (changed) {
 		_inboxReadTillId = newReadTillId;
+		AyuFeatures::LinkHealth::TopicItemsReadTill(
+			_history,
+			_rootId,
+			_inboxReadTillId);
 	}
 	if (_skippedAfter == 0
 		&& !_list.empty()
