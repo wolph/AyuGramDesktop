@@ -90,7 +90,7 @@ bool RepeatIndex::isRepeat(ThreadKey thread, uint64 key, FullMsgId unit) {
 		_keepers.erase(owned->second);
 		_slots.erase(owned);
 	}
-	const auto [i, inserted] = _keepers.emplace(slot, unit);
+	const auto [i, inserted] = _keepers.try_emplace(slot, unit);
 	if (inserted) {
 		_slots.emplace(unit, slot);
 		return false;

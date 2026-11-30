@@ -217,6 +217,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 // AyuGram includes
 #include "ayu/ayu_settings.h"
+#include "ayu/features/chat_noise/chat_noise.h"
 #include "ayu/features/filters/filters_cache_controller.h"
 #include "ayu/utils/telegram_helpers.h"
 #include "ayu/features/message_shot/message_shot.h"
@@ -777,7 +778,11 @@ HistoryWidget::HistoryWidget(
 		session().changes().peerUpdates(
 			Data::PeerUpdate::Flag::IsBlocked
 		) | rpl::to_empty,
-		FiltersCacheController::updates()
+		FiltersCacheController::updates(),
+		AyuFeatures::ChatNoise::verdictChanges(
+		) | rpl::filter([=](not_null<History*> history) {
+			return (history == _history) || (history == _migrated);
+		}) | rpl::to_empty
 	) | rpl::on_next(
 		[=]
 		{
