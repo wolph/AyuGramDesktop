@@ -40,6 +40,7 @@ enum class Status : uchar {
 [[nodiscard]] Status StatusFromInviteError(const MTP::Error &error);
 [[nodiscard]] Status StatusFromPeer(not_null<PeerData*> peer);
 [[nodiscard]] Status StatusFromNameError(const MTP::Error &error);
+[[nodiscard]] crl::time FloodWaitFrom(const MTP::Error &error);
 
 class Store final {
 public:

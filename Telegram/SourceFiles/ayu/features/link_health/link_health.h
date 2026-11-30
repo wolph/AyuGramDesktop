@@ -54,6 +54,7 @@ void RecordResolvedName(
 	not_null<Main::Session*> session,
 	const QString &name,
 	const MTPcontacts_ResolvedPeer &result);
+void RecordFlood(not_null<Main::Session*> session, crl::time wait);
 [[nodiscard]] bool OnlyDeadLinks(const std::vector<Link> &links);
 [[nodiscard]] bool HasOnlyDeadLinks(not_null<HistoryItem*> item);
 [[nodiscard]] bool HasPendingLinks(not_null<HistoryItem*> item);

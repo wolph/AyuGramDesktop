@@ -21,18 +21,14 @@
 namespace AyuFeatures::LinkHealth {
 namespace {
 
-constexpr auto kInviteInterval = crl::time(5000);
+constexpr auto kInviteInterval = crl::time(60000);
 constexpr auto kNameInterval = crl::time(20000);
 constexpr auto kFloodMargin = crl::time(5000);
+constexpr auto kFloodCooldown = crl::time(30 * 60 * 1000);
+constexpr auto kInviteBudgetPerHour = 20;
 constexpr auto kNameBudgetPerHour = 30;
-constexpr auto kNameBudgetWindow = crl::time(3600 * 1000);
+constexpr auto kBudgetWindow = crl::time(3600 * 1000);
 constexpr auto kUnreadLaneLimit = 500;
-
-[[nodiscard]] crl::time FloodWaitFrom(const MTP::Error &error) {
-	const auto &type = error.type();
-	const auto seconds = type.mid(type.lastIndexOf(QChar('_')) + 1).toInt();
-	return crl::time(std::max(seconds, 1)) * 1000;
-}
 
 [[nodiscard]] CheckResult FromError(
 		const MTP::Error &error,
@@ -103,11 +99,27 @@ size_t Checker::KeyHash::operator()(const Key &key) const {
 Checker::Checker(not_null<Main::Session*> session, Request request)
 : _session(session)
 , _request(request ? std::move(request) : MakeServerRequest(session))
-, _nameWindow(kNameBudgetWindow)
-, _floodMargin(kFloodMargin)
 , _timer([=] { pump(); }) {
+	applyDefaultPacing();
+}
+
+void Checker::applyDefaultPacing() {
 	_interval[int(Kind::Invite)] = kInviteInterval;
 	_interval[int(Kind::Name)] = kNameInterval;
+	_budget[int(Kind::Invite)] = kInviteBudgetPerHour;
+	_budget[int(Kind::Name)] = kNameBudgetPerHour;
+	_budgetWindow = kBudgetWindow;
+	_floodMargin = kFloodMargin;
+	_floodCooldown = kFloodCooldown;
+	_pausedUntil = 0;
+	delayFirstRequests();
+}
+
+void Checker::delayFirstRequests() {
+	const auto now = crl::now();
+	for (const auto kind : { Kind::Invite, Kind::Name }) {
+		_nextAllowed[int(kind)] = now + _interval[int(kind)];
+	}
 }
 
 Checker::LaneState &Checker::lane(Lane which) {
@@ -249,6 +261,16 @@ void Checker::resolved(Kind kind, const QString &identity) {
 	}
 }
 
+void Checker::flood(crl::time wait) {
+	pause(wait);
+	pump();
+}
+
+void Checker::pause(crl::time wait) {
+	const auto length = std::max(wait + _floodMargin, _floodCooldown);
+	_pausedUntil = std::max(_pausedUntil, crl::now() + length);
+}
+
 void Checker::setRequestForTest(Request request) {
 	_request = std::move(request);
 }
@@ -260,10 +282,27 @@ void Checker::setIntervalsForTest(
 	_interval[int(Kind::Invite)] = invite;
 	_interval[int(Kind::Name)] = name;
 	_floodMargin = floodMargin;
+	delayFirstRequests();
+	pump();
 }
 
-void Checker::setNameWindowForTest(crl::time window) {
-	_nameWindow = window;
+void Checker::setBudgetsForTest(int invites, int names, crl::time window) {
+	_budget[int(Kind::Invite)] = invites;
+	_budget[int(Kind::Name)] = names;
+	_budgetWindow = window;
+}
+
+void Checker::setFloodCooldownForTest(crl::time cooldown) {
+	_floodCooldown = cooldown;
+}
+
+void Checker::resetPacingForTest() {
+	applyDefaultPacing();
+	pump();
+}
+
+crl::time Checker::pausedUntilForTest() const {
+	return _pausedUntil;
 }
 
 int Checker::pendingForTest() const {
@@ -284,18 +323,22 @@ bool Checker::queuedForTest(Kind kind, const QString &identity) const {
 	});
 }
 
-void Checker::expireNameBudget(crl::time now) {
-	while (!_nameSent.empty() && (_nameSent.front() + _nameWindow <= now)) {
-		_nameSent.pop_front();
+void Checker::expireBudgets(crl::time now) {
+	for (auto &sent : _sent) {
+		while (!sent.empty() && (sent.front() + _budgetWindow <= now)) {
+			sent.pop_front();
+		}
 	}
 }
 
 crl::time Checker::readyAt(Kind kind) const {
-	const auto result = std::max(_pausedUntil, _nextAllowed[int(kind)]);
-	if (kind != Kind::Name || int(_nameSent.size()) < kNameBudgetPerHour) {
+	const auto index = int(kind);
+	const auto result = std::max(_pausedUntil, _nextAllowed[index]);
+	const auto &sent = _sent[index];
+	if (sent.empty() || int(sent.size()) < _budget[index]) {
 		return result;
 	}
-	return std::max(result, _nameSent.front() + _nameWindow);
+	return std::max(result, sent.front() + _budgetWindow);
 }
 
 std::optional<Checker::Key> Checker::pick(
@@ -331,7 +374,7 @@ void Checker::pump() {
 		return;
 	}
 	const auto now = crl::now();
-	expireNameBudget(now);
+	expireBudgets(now);
 	auto earliest = crl::time(-1);
 	for (const auto which : { Lane::Screen, Lane::Unread }) {
 		if (auto key = pick(lane(which), now, earliest)) {
@@ -349,9 +392,7 @@ void Checker::send(Key key) {
 	_inFlight = key;
 	_inFlightIgnored = false;
 	_nextAllowed[int(key.kind)] = now + _interval[int(key.kind)];
-	if (key.kind == Kind::Name) {
-		_nameSent.push_back(now);
-	}
+	_sent[int(key.kind)].push_back(now);
 	const auto kind = key.kind;
 	const auto identity = key.identity;
 	_request(kind, identity, crl::guard(this, [=](CheckResult result) {
@@ -364,9 +405,7 @@ void Checker::finish(const Key &key, CheckResult result) {
 	const auto ignored = base::take(_inFlightIgnored);
 	if (result.floodWait > 0) {
 		const auto now = crl::now();
-		_pausedUntil = std::max(
-			_pausedUntil,
-			now + result.floodWait + _floodMargin);
+		pause(result.floodWait);
 		_interval[int(key.kind)] *= 2;
 		_nextAllowed[int(key.kind)] = now + _interval[int(key.kind)];
 	} else {

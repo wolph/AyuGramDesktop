@@ -55,13 +55,17 @@ public:
 		Lane lane);
 	void release(FullMsgId owner, Lane lane);
 	void resolved(Kind kind, const QString &identity);
+	void flood(crl::time wait);
 
 	void setRequestForTest(Request request);
 	void setIntervalsForTest(
 		crl::time invite,
 		crl::time name,
 		crl::time floodMargin);
-	void setNameWindowForTest(crl::time window);
+	void setBudgetsForTest(int invites, int names, crl::time window);
+	void setFloodCooldownForTest(crl::time cooldown);
+	void resetPacingForTest();
+	[[nodiscard]] crl::time pausedUntilForTest() const;
 	[[nodiscard]] int pendingForTest() const;
 	[[nodiscard]] bool queuedForTest(
 		Kind kind,
@@ -94,7 +98,10 @@ private:
 	void trimUnread();
 	void dropFromLane(LaneState &state, const Key &key);
 	void dropFromLanes(const Key &key);
-	void expireNameBudget(crl::time now);
+	void applyDefaultPacing();
+	void delayFirstRequests();
+	void expireBudgets(crl::time now);
+	void pause(crl::time wait);
 	[[nodiscard]] crl::time readyAt(Kind kind) const;
 	[[nodiscard]] std::optional<Key> pick(
 		const LaneState &state,
@@ -113,9 +120,11 @@ private:
 	uint64 _order = 0;
 	std::array<crl::time, 3> _interval = {};
 	std::array<crl::time, 3> _nextAllowed = {};
-	std::deque<crl::time> _nameSent;
-	crl::time _nameWindow = 0;
+	std::array<std::deque<crl::time>, 3> _sent;
+	std::array<int, 3> _budget = {};
+	crl::time _budgetWindow = 0;
 	crl::time _floodMargin = 0;
+	crl::time _floodCooldown = 0;
 	crl::time _pausedUntil = 0;
 	base::Timer _timer;
 

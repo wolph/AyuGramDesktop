@@ -549,7 +549,11 @@ void SessionNavigation::resolveUsername(
 			_session,
 			username,
 			AyuFeatures::LinkHealth::StatusFromNameError(error));
-		if (error.type() == u"STARREF_EXPIRED"_q) {
+		if (MTP::IsFloodError(error)) {
+			AyuFeatures::LinkHealth::RecordFlood(
+				_session,
+				AyuFeatures::LinkHealth::FloodWaitFrom(error));
+		} else if (error.type() == u"STARREF_EXPIRED"_q) {
 			parentController()->showToast(tr::lng_star_ref_stopped(tr::now));
 		} else if (error.code() == 400) {
 			parentController()->show(

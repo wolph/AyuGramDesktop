@@ -751,6 +751,9 @@ void CheckChatInvite(
 			hash,
 			AyuFeatures::LinkHealth::StatusFromInviteError(error));
 		if (MTP::IsFloodError(error)) {
+			AyuFeatures::LinkHealth::RecordFlood(
+				session,
+				AyuFeatures::LinkHealth::FloodWaitFrom(error));
 			if (const auto strong = weak.get()) {
 				strong->show(Ui::MakeInformBox(tr::lng_flood_error()));
 			}

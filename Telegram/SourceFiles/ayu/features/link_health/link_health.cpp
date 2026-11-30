@@ -622,6 +622,10 @@ void RecordResolvedName(
 		peer ? StatusFromPeer(peer) : Status::Unchecked);
 }
 
+void RecordFlood(not_null<Main::Session*> session, crl::time wait) {
+	CheckerFor(session).flood(wait);
+}
+
 bool OnlyDeadLinks(const std::vector<Link> &links) {
 	const auto &store = Store::Instance();
 	auto any = false;

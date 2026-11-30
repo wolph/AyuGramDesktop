@@ -105,6 +105,12 @@ Status StatusFromNameError(const MTP::Error &error) {
 		: Status::Unchecked;
 }
 
+crl::time FloodWaitFrom(const MTP::Error &error) {
+	const auto &type = error.type();
+	const auto seconds = type.mid(type.lastIndexOf(QChar('_')) + 1).toInt();
+	return crl::time(std::max(seconds, 1)) * 1000;
+}
+
 Store::Store() {
 	for (const auto &row : AyuDatabase::getAllLinkStatuses()) {
 		_statuses[std::string(1, char('0' + row.kind)) + row.identity] = {
