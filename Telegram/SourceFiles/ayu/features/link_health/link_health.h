@@ -11,10 +11,8 @@
 #include "base/basic_types.h"
 #include "base/weak_ptr.h"
 #include "data/data_msg_id.h"
-
+#include "rpl/producer.h"
 #include "ui/text/text_entity.h"
-
-#include <rpl/producer.h>
 
 #include <QtCore/QString>
 
@@ -36,7 +34,6 @@ void ItemUnreadIncoming(not_null<HistoryItem*> item);
 void ItemUnreadIncomingInTopicForTest(
 	not_null<HistoryItem*> item,
 	MsgId rootId);
-void ItemRead(not_null<HistoryItem*> item);
 void ItemsReadTill(not_null<History*> history, MsgId upTo);
 void TopicItemsReadTill(
 	not_null<History*> history,

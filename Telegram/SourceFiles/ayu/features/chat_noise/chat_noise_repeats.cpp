@@ -111,15 +111,4 @@ void RepeatIndex::forget(FullMsgId unit) {
 	_slots.erase(i);
 }
 
-void RepeatIndex::forgetThread(ThreadKey thread) {
-	for (auto i = _keepers.begin(); i != _keepers.end();) {
-		if (i->first.first == thread) {
-			_slots.erase(i->second);
-			i = _keepers.erase(i);
-		} else {
-			++i;
-		}
-	}
-}
-
 } // namespace AyuFeatures::ChatNoise

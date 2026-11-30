@@ -81,6 +81,26 @@ Fn<void()> ClearDeletedMessagesHandler(not_null<Window::SessionController*> cont
 	};
 }
 
+[[nodiscard]] base::unique_qptr<Ui::Menu::ItemBase> MakeNoiseCheck(
+		not_null<Ui::PopupMenu*> parent,
+		not_null<PeerData*> peer,
+		AyuFeatures::ChatNoise::Filter filter,
+		const QString &text) {
+	using namespace AyuFeatures::ChatNoise;
+	auto item = base::make_unique_q<Menu::ItemWithCheck>(
+		parent->menu(),
+		parent->st().menu,
+		Ui::CreateChild<QAction>(parent->menu().get()),
+		nullptr,
+		nullptr);
+	item->action()->setText(text);
+	item->init(Enabled(peer, filter));
+	item->clicks() | rpl::on_next([=] {
+		Toggle(peer, filter);
+	}, item->lifetime());
+	return item;
+}
+
 void DeleteMyMessagesAfterConfirm(not_null<PeerData*> peer) {
 	const auto session = &peer->session();
 
@@ -286,18 +306,11 @@ void AddAyuGramActions(PeerData *peerData,
 						.handler = nullptr,
 						.icon = nullptr,
 						.make = [=](not_null<Ui::PopupMenu*> parent) {
-							auto item = base::make_unique_q<Menu::ItemWithCheck>(
-								parent->menu(),
-								parent->st().menu,
-								Ui::CreateChild<QAction>(parent->menu().get()),
-								nullptr,
-								nullptr);
-							item->action()->setText(text);
-							item->init(Enabled(peerData, filter));
-							item->clicks() | rpl::on_next([=] {
-								Toggle(peerData, filter);
-							}, item->lifetime());
-							return item;
+							return MakeNoiseCheck(
+								parent,
+								peerData,
+								filter,
+								text);
 						},
 					});
 				};

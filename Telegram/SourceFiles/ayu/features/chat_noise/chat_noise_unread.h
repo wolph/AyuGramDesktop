@@ -62,7 +62,9 @@ void SetReadTillForTest(ReadTill readTill);
 using LoadedSource = Fn<LoadedUnread(not_null<Data::Thread*> thread)>;
 void SetLoadedSourceForTest(LoadedSource source);
 
+#ifdef _DEBUG
 using ReadsAllowed = Fn<bool(not_null<History*> history)>;
 void SetReadsAllowedForTest(ReadsAllowed allowed);
+#endif // _DEBUG
 
 } // namespace AyuFeatures::ChatNoise

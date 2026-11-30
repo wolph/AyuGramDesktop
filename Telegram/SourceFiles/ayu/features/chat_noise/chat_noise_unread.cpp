@@ -78,15 +78,19 @@ using States = std::unordered_map<
 	return result;
 }
 
+#ifdef _DEBUG
 [[nodiscard]] ReadsAllowed &ReadsAllowedOverride() {
 	static auto result = ReadsAllowed();
 	return result;
 }
+#endif // _DEBUG
 
 [[nodiscard]] bool ReadsAllowedFor(not_null<History*> history) {
+#ifdef _DEBUG
 	if (const auto &override = ReadsAllowedOverride()) {
 		return override(history);
 	}
+#endif // _DEBUG
 	return AyuSettings::ghost(&history->session()).sendReadMessages();
 }
 
@@ -553,8 +557,10 @@ void SetLoadedSourceForTest(LoadedSource source) {
 	SourceOverride() = std::move(source);
 }
 
+#ifdef _DEBUG
 void SetReadsAllowedForTest(ReadsAllowed allowed) {
 	ReadsAllowedOverride() = std::move(allowed);
 }
+#endif // _DEBUG
 
 } // namespace AyuFeatures::ChatNoise

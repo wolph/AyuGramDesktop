@@ -31,7 +31,6 @@ public:
 	[[nodiscard]] bool isRepeat(ThreadKey thread, uint64 key, FullMsgId unit);
 	[[nodiscard]] bool isKeeper(FullMsgId unit) const;
 	void forget(FullMsgId unit);
-	void forgetThread(ThreadKey thread);
 
 private:
 	using Slot = std::pair<ThreadKey, uint64>;

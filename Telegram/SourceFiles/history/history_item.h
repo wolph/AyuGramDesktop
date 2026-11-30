@@ -7,7 +7,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #pragma once
 
-#include "ayu/features/chat_noise/chat_noise.h"
 #include "base/runtime_composer.h"
 #include "data/data_media_types.h"
 #include "history/history_item_edition.h"
@@ -38,6 +37,10 @@ enum class SuggestionActions : uchar;
 namespace Api {
 struct SummaryEntry;
 } // namespace Api
+
+namespace AyuFeatures::ChatNoise {
+enum class Membership : uchar;
+} // namespace AyuFeatures::ChatNoise
 
 namespace base {
 template <typename Enum>
@@ -832,7 +835,7 @@ private:
 	bool _deleted = false;
 	bool _deletedAnimated = false;
 	AyuFeatures::ChatNoise::Membership _ayuMembership
-		= AyuFeatures::ChatNoise::Membership::None;
+		= AyuFeatures::ChatNoise::Membership();
 	int _unsupportedTTL = 0;
 
 	TimeId _date = 0;

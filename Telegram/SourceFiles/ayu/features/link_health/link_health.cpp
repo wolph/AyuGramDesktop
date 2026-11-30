@@ -468,14 +468,6 @@ void ItemUnreadIncomingInTopicForTest(
 	TrackUnread(item, rootId);
 }
 
-void ItemRead(not_null<HistoryItem*> item) {
-	const auto state = StateIf(&item->history()->session());
-	const auto id = item->fullId();
-	if (state && state->unread.erase(id)) {
-		ReleaseLane(*state, id, Lane::Unread);
-	}
-}
-
 void ItemsReadTill(not_null<History*> history, MsgId upTo) {
 	if (history->isForum() && !history->peer->useSubsectionTabs()) {
 		return;
@@ -547,8 +539,10 @@ void RecordResolvedName(
 		not_null<Main::Session*> session,
 		const QString &name,
 		const MTPcontacts_ResolvedPeer &result) {
-	const auto peer = session->data().peerLoaded(
-		peerFromMTP(result.data().vpeer()));
+	const auto &data = result.data();
+	session->data().processUsers(data.vusers());
+	session->data().processChats(data.vchats());
+	const auto peer = session->data().peerLoaded(peerFromMTP(data.vpeer()));
 	if (peer) {
 		RecordNameResult(session, name, StatusFromPeer(peer));
 	}
