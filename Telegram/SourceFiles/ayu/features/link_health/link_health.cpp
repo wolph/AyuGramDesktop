@@ -16,6 +16,7 @@
 #include "history/history.h"
 #include "history/history_item.h"
 #include "main/main_session.h"
+#include "ui/chat/chat_style.h"
 
 #include <rpl/event_stream.h>
 
@@ -556,6 +557,44 @@ void ScreenItems::clear() {
 		}
 	}
 	_shown.clear();
+}
+
+TextWithEntities DecorateLinks(
+		TextWithEntities text,
+		not_null<HistoryItem*> item) {
+	const auto &store = Store::Instance();
+	const auto grey = item->out()
+		? Ui::kAyuLinkGreyOut
+		: Ui::kAyuLinkGreyIn;
+	auto added = false;
+	for (const auto &link : ExtractLinks(item)) {
+		if (link.offset < 0
+			|| link.length <= 0
+			|| link.offset + link.length > text.text.size()) {
+			continue;
+		}
+		const auto dead = NotWorking(store.status(link.kind, link.identity));
+		const auto visited = store.clicked(ClickHash(link.clickIdentity));
+		if (!dead && !visited) {
+			continue;
+		}
+		text.entities.push_back({
+			EntityType::Colorized,
+			link.offset,
+			link.length,
+			QString(QChar((dead ? grey : Ui::kAyuLinkVisited) + 1)),
+		});
+		added = true;
+	}
+	if (added) {
+		std::stable_sort(
+			text.entities.begin(),
+			text.entities.end(),
+			[](const EntityInText &a, const EntityInText &b) {
+				return a.offset() < b.offset();
+			});
+	}
+	return text;
 }
 
 } // namespace AyuFeatures::LinkHealth

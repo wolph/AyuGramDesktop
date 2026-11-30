@@ -12,6 +12,8 @@
 #include "base/weak_ptr.h"
 #include "data/data_msg_id.h"
 
+#include "ui/text/text_entity.h"
+
 #include <rpl/producer.h>
 
 #include <QtCore/QString>
@@ -58,6 +60,9 @@ void RecordResolvedName(
 [[nodiscard]] bool OnlyDeadLinks(const std::vector<Link> &links);
 [[nodiscard]] bool HasOnlyDeadLinks(not_null<HistoryItem*> item);
 [[nodiscard]] rpl::producer<FullMsgId> itemChanges();
+[[nodiscard]] TextWithEntities DecorateLinks(
+	TextWithEntities text,
+	not_null<HistoryItem*> item);
 
 class ScreenItems final {
 public:

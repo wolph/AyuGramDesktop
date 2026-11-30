@@ -18,7 +18,8 @@ TextParseOptions HistoryTextOptions = {
 		| TextParseMentions
 		| TextParseHashtags
 		| TextParseMultiline
-		| TextParseMarkdown, // flags
+		| TextParseMarkdown
+		| TextParseColorized, // flags
 	0, // maxw
 	0, // maxh
 	Qt::LayoutDirectionAuto, // dir
@@ -30,7 +31,8 @@ TextParseOptions HistoryBotOptions = {
 		| TextParseHashtags
 		| TextParseBotCommands
 		| TextParseMultiline
-		| TextParseMarkdown, // flags
+		| TextParseMarkdown
+		| TextParseColorized, // flags
 	0, // maxw
 	0, // maxh
 	Qt::LayoutDirectionAuto, // dir

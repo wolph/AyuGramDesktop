@@ -694,6 +694,18 @@ void ChatStyle::applyAdjustedServiceBg(QColor serviceBg) {
 std::span<Text::SpecialColor> ChatStyle::highlightColors() const {
 	if (_highlightColors.empty()) {
 		_highlightColors = SyntaxHighlightColors(this);
+		_highlightColors.push_back({
+			&msgInDateFg()->p,
+			&msgInDateFgSelected()->p,
+		});
+		_highlightColors.push_back({
+			&msgOutDateFg()->p,
+			&msgOutDateFgSelected()->p,
+		});
+		_highlightColors.push_back({
+			&statisticsChartLinePurple()->p,
+			&statisticsChartLinePurple()->p,
+		});
 	}
 	return _highlightColors;
 }
@@ -726,6 +738,7 @@ void ChatStyle::assignPalette(not_null<const style::palette*> palette) {
 	style::internal::ResetIcons();
 
 	clearColorIndexCaches();
+	_highlightColors.clear();
 	for (auto &style : _messageStyles) {
 		style.msgBgCornersSmall = {};
 		style.msgBgCornersLarge = {};
