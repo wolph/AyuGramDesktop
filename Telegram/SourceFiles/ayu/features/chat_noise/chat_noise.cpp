@@ -86,9 +86,13 @@ void ItemRemoved(not_null<const HistoryItem*> item) {
 	if (i == end(items)) {
 		return;
 	}
-	i->second.erase(item);
+	const auto removed = (i->second.erase(item) > 0);
 	if (i->second.empty()) {
 		items.erase(i);
+	}
+	const auto peer = item->history()->peer;
+	if (removed && Enabled(peer, Filter::Membership)) {
+		NotifyVerdictChanges(peer);
 	}
 }
 
