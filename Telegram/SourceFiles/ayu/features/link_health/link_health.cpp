@@ -10,6 +10,7 @@
 #include "ayu/features/chat_noise/chat_noise.h"
 #include "ayu/features/chat_noise/chat_noise_settings.h"
 #include "ayu/features/link_health/link_health_checker.h"
+#include "core/local_url_handlers.h"
 #include "crl/crl_on_main.h"
 #include "data/data_groups.h"
 #include "data/data_peer.h"
@@ -105,6 +106,12 @@ void ExpirePendingClicks(crl::time now) {
 		&& (list.front().at + kPendingClickTimeout <= now)) {
 		list.pop_front();
 	}
+}
+
+[[nodiscard]] bool OpensThroughResolver(const QString &url) {
+	const auto local = Core::TryConvertUrlToLocal(url);
+	return local.startsWith(u"tg://join?"_q, Qt::CaseInsensitive)
+		|| local.startsWith(u"tg://resolve?"_q, Qt::CaseInsensitive);
 }
 
 void AddPendingClick(const Link &link) {
@@ -584,7 +591,7 @@ void RecordClick(const QString &url) {
 		return;
 	}
 	const auto link = ParseUrl(url);
-	if (Checkable(link)) {
+	if (Checkable(link) && OpensThroughResolver(url)) {
 		AddPendingClick(link);
 	} else {
 		Store::Instance().markClicked(ClickHash(link.clickIdentity));

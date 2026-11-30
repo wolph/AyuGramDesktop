@@ -85,7 +85,8 @@ struct Split {
 		u"proxy"_q, u"socks"_q, u"setlanguage"_q, u"bg"_q, u"addtheme"_q,
 		u"addstyle"_q, u"invoice"_q, u"boost"_q, u"m"_q, u"nft"_q,
 		u"giftcode"_q, u"contact"_q, u"confirmphone"_q, u"login"_q,
-		u"$"_q,
+		u"$"_q, u"call"_q, u"auction"_q, u"newbot"_q, u"stars"_q,
+		u"premium_offer"_q,
 	};
 	return std::find(reserved.begin(), reserved.end(), segment.toLower())
 		!= reserved.end();
