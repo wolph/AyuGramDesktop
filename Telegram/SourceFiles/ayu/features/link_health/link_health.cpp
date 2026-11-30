@@ -22,6 +22,7 @@
 #include <rpl/event_stream.h>
 
 #include <algorithm>
+#include <deque>
 #include <map>
 #include <memory>
 #include <optional>
@@ -30,6 +31,16 @@
 
 namespace AyuFeatures::LinkHealth {
 namespace {
+
+constexpr auto kPendingClickTimeout = crl::time(5 * 60 * 1000);
+constexpr auto kPendingClickLimit = 64;
+
+struct PendingClick {
+	Kind kind = Kind::Other;
+	QString identity;
+	uint64 click = 0;
+	crl::time at = 0;
+};
 
 struct ItemLinks {
 	not_null<HistoryItem*> item;
@@ -81,6 +92,58 @@ using States = std::unordered_map<
 [[nodiscard]] rpl::event_stream<FullMsgId> &ItemStream() {
 	static auto result = rpl::event_stream<FullMsgId>();
 	return result;
+}
+
+[[nodiscard]] std::deque<PendingClick> &PendingClicks() {
+	static auto result = std::deque<PendingClick>();
+	return result;
+}
+
+void ExpirePendingClicks(crl::time now) {
+	auto &list = PendingClicks();
+	while (!list.empty()
+		&& (list.front().at + kPendingClickTimeout <= now)) {
+		list.pop_front();
+	}
+}
+
+void AddPendingClick(const Link &link) {
+	const auto now = crl::now();
+	ExpirePendingClicks(now);
+	auto &list = PendingClicks();
+	const auto click = ClickHash(link.clickIdentity);
+	std::erase_if(list, [&](const PendingClick &entry) {
+		return (entry.kind == link.kind)
+			&& (entry.identity == link.identity)
+			&& (entry.click == click);
+	});
+	list.push_back({
+		.kind = link.kind,
+		.identity = link.identity,
+		.click = click,
+		.at = now,
+	});
+	while (int(list.size()) > kPendingClickLimit) {
+		list.pop_front();
+	}
+}
+
+void SettlePendingClicks(Kind kind, const QString &identity, bool opened) {
+	ExpirePendingClicks(crl::now());
+	auto clicks = std::vector<uint64>();
+	std::erase_if(PendingClicks(), [&](const PendingClick &entry) {
+		if (entry.kind != kind || entry.identity != identity) {
+			return false;
+		}
+		clicks.push_back(entry.click);
+		return true;
+	});
+	if (!opened) {
+		return;
+	}
+	for (const auto click : clicks) {
+		Store::Instance().markClicked(click);
+	}
 }
 
 [[nodiscard]] SessionState *StateIf(not_null<Main::Session*> session) {
@@ -372,7 +435,11 @@ void Record(
 		Kind kind,
 		const QString &identity,
 		Status status) {
-	if (identity.isEmpty() || status == Status::Unchecked) {
+	if (identity.isEmpty()) {
+		return;
+	}
+	SettlePendingClicks(kind, identity, status != Status::Unchecked);
+	if (status == Status::Unchecked) {
 		return;
 	}
 	Store::Instance().setStatus(kind, identity, status);
@@ -513,8 +580,14 @@ void ItemTextChanged(not_null<HistoryItem*> item) {
 }
 
 void RecordClick(const QString &url) {
-	if (!url.isEmpty()) {
-		Store::Instance().markClicked(ClickHash(ClickIdentity(url)));
+	if (url.isEmpty()) {
+		return;
+	}
+	const auto link = ParseUrl(url);
+	if (Checkable(link)) {
+		AddPendingClick(link);
+	} else {
+		Store::Instance().markClicked(ClickHash(link.clickIdentity));
 	}
 }
 
@@ -543,9 +616,10 @@ void RecordResolvedName(
 	session->data().processUsers(data.vusers());
 	session->data().processChats(data.vchats());
 	const auto peer = session->data().peerLoaded(peerFromMTP(data.vpeer()));
-	if (peer) {
-		RecordNameResult(session, name, StatusFromPeer(peer));
-	}
+	RecordNameResult(
+		session,
+		name,
+		peer ? StatusFromPeer(peer) : Status::Unchecked);
 }
 
 bool OnlyDeadLinks(const std::vector<Link> &links) {
