@@ -43,7 +43,10 @@ struct Split {
 	}
 	auto result = Split();
 	const auto schemeEnd = url.indexOf(u"://"_q);
-	if (schemeEnd > 0) {
+	static const auto schemeExpression = QRegularExpression(
+		u"^[a-zA-Z][a-zA-Z0-9+.-]*$"_q);
+	if (schemeEnd > 0
+		&& schemeExpression.match(url.left(schemeEnd)).hasMatch()) {
 		result.scheme = url.left(schemeEnd).toLower();
 		url = url.mid(schemeEnd + 3);
 	}
