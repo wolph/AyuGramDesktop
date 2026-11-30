@@ -8,7 +8,7 @@
 #include "ayu/features/chat_noise/chat_noise_settings.h"
 
 #include "ayu/ayu_settings.h"
-#include "ayu/features/filters/filters_cache_controller.h"
+#include "ayu/features/chat_noise/chat_noise.h"
 #include "ayu/utils/telegram_helpers.h"
 #include "data/data_channel.h"
 #include "data/data_chat.h"
@@ -18,7 +18,7 @@
 namespace AyuFeatures::ChatNoise {
 namespace {
 
-constexpr auto kMembershipMinMembers = 20;
+constexpr auto kMembersForAuto = 20;
 
 [[nodiscard]] rpl::event_stream<> &ChangesStream() {
 	static auto result = rpl::event_stream<>();
@@ -38,7 +38,7 @@ bool EffectiveFromFacts(
 	} else if (value == Override::Off) {
 		return false;
 	} else if (filter == Filter::Membership) {
-		return facts.members && (*facts.members > kMembershipMinMembers);
+		return facts.members && (*facts.members > kMembersForAuto);
 	}
 	return true;
 }
@@ -67,13 +67,16 @@ bool Enabled(not_null<PeerData*> peer, Filter filter) {
 }
 
 void Toggle(not_null<PeerData*> peer, Filter filter) {
+	if (!FactsFor(peer).groupOrChannel) {
+		return;
+	}
 	const auto enabled = Enabled(peer, filter);
 	AyuSettings::getInstance().setChatNoiseOverride(
 		getDialogIdFromPeer(peer),
 		filter,
 		enabled ? Override::Off : Override::On);
 	ChangesStream().fire({});
-	FiltersCacheController::fireUpdate();
+	NotifyVerdictChanges(peer);
 }
 
 rpl::producer<> changes() {

@@ -7,6 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #pragma once
 
+#include "ayu/features/chat_noise/chat_noise.h"
 #include "base/runtime_composer.h"
 #include "data/data_media_types.h"
 #include "history/history_item_edition.h"
@@ -319,6 +320,10 @@ public:
 		} else {
 			_flags &= ~MessageFlag::IsLocalUpdateMedia;
 		}
+	}
+	void setAyuMembership(AyuFeatures::ChatNoise::Membership value);
+	[[nodiscard]] AyuFeatures::ChatNoise::Membership ayuMembership() const {
+		return _ayuMembership;
 	}
 	[[nodiscard]] bool isGroupMigrate() const {
 		return isGroupEssential() && isEmpty();
@@ -826,6 +831,8 @@ private:
 
 	bool _deleted = false;
 	bool _deletedAnimated = false;
+	AyuFeatures::ChatNoise::Membership _ayuMembership
+		= AyuFeatures::ChatNoise::Membership::None;
 	int _unsupportedTTL = 0;
 
 	TimeId _date = 0;

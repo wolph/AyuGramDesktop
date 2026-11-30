@@ -277,6 +277,7 @@ void AddAyuGramActions(PeerData *peerData,
 		.icon = &st::menuIconGroupReactions,
 		.fillSubmenu = [=](not_null<Ui::PopupMenu*> menu) {
 			const auto addAction = Ui::Menu::CreateAddActionCallback(menu);
+			const auto filteredToggleShown = FiltersController::filteredMessagesShown(peerData);
 			if (noiseShown) {
 				using namespace AyuFeatures::ChatNoise;
 				const auto addNoise = [&](Filter filter, const QString &text) {
@@ -303,7 +304,11 @@ void AddAyuGramActions(PeerData *peerData,
 				addNoise(Filter::Membership, tr::ayu_ChatNoiseHideMembership(tr::now));
 				addNoise(Filter::Repeats, tr::ayu_ChatNoiseHideRepeats(tr::now));
 				addNoise(Filter::DeadLinks, tr::ayu_ChatNoiseHideDeadLinks(tr::now));
-				addAction({ .isSeparator = true });
+				if (showFilters
+					|| filteredToggleShown.has_value()
+					|| saveDeletedMessages) {
+					addAction({ .isSeparator = true });
+				}
 			}
 			if (showFilters) {
 				addAction(
@@ -317,7 +322,6 @@ void AddAyuGramActions(PeerData *peerData,
 					},
 					&st::menuIconAddToFolder);
 			}
-			const auto filteredToggleShown = FiltersController::filteredMessagesShown(peerData);
 			if (filteredToggleShown) {
 				addAction(
 					*filteredToggleShown

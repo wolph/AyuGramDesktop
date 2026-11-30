@@ -223,6 +223,8 @@ set(ayugram_files
         ayu/features/dead_chats/dead_chats_scan.h
         ayu/features/dead_chats/dead_chats_leave.cpp
         ayu/features/dead_chats/dead_chats_leave.h
+        ayu/features/chat_noise/chat_noise.cpp
+        ayu/features/chat_noise/chat_noise.h
         ayu/features/chat_noise/chat_noise_settings.cpp
         ayu/features/chat_noise/chat_noise_settings.h
         ayu/features/message_shot/message_shot.cpp

@@ -487,7 +487,10 @@ AyuFeatures::ChatNoise::Override AyuSettings::chatNoiseOverride(
 		return AyuFeatures::ChatNoise::Override::Auto;
 	}
 	const auto shift = 2 * int(filter);
-	return AyuFeatures::ChatNoise::Override((i->second >> shift) & 3);
+	const auto value = (i->second >> shift) & 3;
+	return (value <= int(AyuFeatures::ChatNoise::Override::Off))
+		? AyuFeatures::ChatNoise::Override(value)
+		: AyuFeatures::ChatNoise::Override::Auto;
 }
 
 void AyuSettings::setChatNoiseOverride(

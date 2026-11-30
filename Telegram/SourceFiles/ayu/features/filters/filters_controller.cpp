@@ -8,6 +8,7 @@
 #include "ayu/features/filters/filters_controller.h"
 
 #include "ayu/ayu_settings.h"
+#include "ayu/features/chat_noise/chat_noise.h"
 #include "ayu/features/filters/filters_cache_controller.h"
 #include "ayu/features/filters/filters_utils.h"
 #include "ayu/utils/telegram_helpers.h"
@@ -154,12 +155,16 @@ bool filtered(const not_null<HistoryItem*> item) {
 		return false;
 	}
 
-	const auto &settings = AyuSettings::getInstance();
-	if (!settings.filtersEnabled()) {
+	if (item->out()) {
 		return false;
 	}
 
-	if (item->out()) {
+	if (AyuFeatures::ChatNoise::Evaluate(item).hidden) {
+		return true;
+	}
+
+	const auto &settings = AyuSettings::getInstance();
+	if (!settings.filtersEnabled()) {
 		return false;
 	}
 
@@ -193,7 +198,8 @@ bool filtered(const not_null<HistoryItem*> item) {
 
 std::optional<bool> filteredMessagesShown(not_null<PeerData*> peer) {
 	if (!showingFilteredMessages.contains(peer->id.value)
-		&& !FiltersCacheController::hasFilteredMessages(peer)) {
+		&& !FiltersCacheController::hasFilteredMessages(peer)
+		&& !AyuFeatures::ChatNoise::HasHidden(peer)) {
 		return std::nullopt;
 	}
 	return showingFilteredMessages.contains(peer->id.value);
@@ -209,6 +215,7 @@ void toggleFilteredMessagesShown(not_null<PeerData*> peer) {
 }
 
 void invalidate(not_null<HistoryItem*> item) {
+	AyuFeatures::ChatNoise::ItemChanged(item);
 	const auto &settings = AyuSettings::getInstance();
 	if (!settings.filtersEnabled()) {
 		return;

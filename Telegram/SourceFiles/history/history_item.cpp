@@ -7704,18 +7704,36 @@ void HistoryItem::setServiceMessageByAction(const MTPmessageAction &action) {
 	processAction(action);
 }
 
+void HistoryItem::setAyuMembership(
+		AyuFeatures::ChatNoise::Membership value) {
+	_ayuMembership = value;
+	AyuFeatures::ChatNoise::ItemChanged(this);
+}
+
 void HistoryItem::processAction(const MTPMessageAction &action) {
+	using AyuFeatures::ChatNoise::Membership;
+	const auto aboutSelf = [&](bool self) {
+		setAyuMembership(self ? Membership::AboutSelf : Membership::AboutOther);
+	};
 	action.match([&](const MTPDmessageActionChatAddUser &data) {
-		if (const auto channel = _history->peer->asMegagroup()) {
-			const auto selfUserId = _history->session().userId();
-			for (const auto &item : data.vusers().v) {
-				if (peerFromUser(item) == selfUserId) {
-					channel->mgInfo->joinedMessageFound = true;
-					break;
-				}
+		const auto selfUserId = _history->session().userId();
+		auto self = false;
+		for (const auto &item : data.vusers().v) {
+			if (peerFromUser(item) == selfUserId) {
+				self = true;
+				break;
 			}
 		}
+		aboutSelf(self);
+		if (self) {
+			if (const auto channel = _history->peer->asMegagroup()) {
+				channel->mgInfo->joinedMessageFound = true;
+			}
+		}
+	}, [&](const MTPDmessageActionChatDeleteUser &data) {
+		aboutSelf(peerFromUser(data.vuser_id()) == _history->session().userId());
 	}, [&](const MTPDmessageActionChatJoinedByLink &data) {
+		aboutSelf(_from->isSelf());
 		if (_from->isSelf()) {
 			if (const auto channel = _history->peer->asMegagroup()) {
 				channel->mgInfo->joinedMessageFound = true;
@@ -7740,6 +7758,7 @@ void HistoryItem::processAction(const MTPMessageAction &action) {
 	}, [&](const MTPDmessageActionContactSignUp &) {
 		_flags |= MessageFlag::IsContactSignUp;
 	}, [&](const MTPDmessageActionChatJoinedByRequest &data) {
+		aboutSelf(_from->isSelf());
 		if (_from->isSelf()) {
 			if (const auto channel = _history->peer->asMegagroup()) {
 				channel->mgInfo->joinedMessageFound = true;
