@@ -566,34 +566,42 @@ TextWithEntities DecorateLinks(
 	const auto grey = item->out()
 		? Ui::kAyuLinkGreyOut
 		: Ui::kAyuLinkGreyIn;
-	auto added = false;
-	for (const auto &link : ExtractLinks(item)) {
-		if (link.offset < 0
-			|| link.length <= 0
-			|| link.offset + link.length > text.text.size()) {
+	auto added = std::vector<EntityInText>();
+	for (const auto &entity : text.entities) {
+		const auto type = entity.type();
+		if ((type != EntityType::Url && type != EntityType::CustomUrl)
+			|| entity.offset() < 0
+			|| entity.length() <= 0
+			|| entity.offset() + entity.length() > text.text.size()) {
 			continue;
 		}
+		const auto url = (type == EntityType::Url)
+			? text.text.mid(entity.offset(), entity.length())
+			: entity.data();
+		const auto link = ParseUrl(url);
 		const auto dead = NotWorking(store.status(link.kind, link.identity));
-		const auto visited = store.clicked(ClickHash(link.clickIdentity));
-		if (!dead && !visited) {
+		if (!dead && !store.clicked(ClickHash(link.clickIdentity))) {
 			continue;
 		}
-		text.entities.push_back({
+		added.push_back({
 			EntityType::Colorized,
-			link.offset,
-			link.length,
+			entity.offset(),
+			entity.length(),
 			QString(QChar((dead ? grey : Ui::kAyuLinkVisited) + 1)),
 		});
-		added = true;
 	}
-	if (added) {
-		std::stable_sort(
-			text.entities.begin(),
-			text.entities.end(),
-			[](const EntityInText &a, const EntityInText &b) {
-				return a.offset() < b.offset();
-			});
+	if (added.empty()) {
+		return text;
 	}
+	for (auto &entity : added) {
+		text.entities.push_back(std::move(entity));
+	}
+	std::stable_sort(
+		text.entities.begin(),
+		text.entities.end(),
+		[](const EntityInText &a, const EntityInText &b) {
+			return a.offset() < b.offset();
+		});
 	return text;
 }
 
