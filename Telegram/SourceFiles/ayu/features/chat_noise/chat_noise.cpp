@@ -218,29 +218,6 @@ void ForgetRepeat(not_null<const HistoryItem*> item) {
 	}
 }
 
-void RefreshRepeats(not_null<HistoryItem*> item) {
-	auto &states = RepeatStates();
-	if (states.empty()) {
-		return;
-	}
-	const auto group = item->history()->owner().groups().find(item);
-	auto members = group ? group->items : HistoryItemsList{ item };
-	auto keeperLost = false;
-	for (const auto member : members) {
-		const auto i = states.find(member);
-		if (i == end(states)) {
-			continue;
-		}
-		keeperLost = keeperLost || Repeats().isKeeper(i->second.unit);
-		Repeats().forget(i->second.unit);
-		states.erase(i);
-		MarkRepeatHidden(member, false);
-	}
-	if (keeperLost) {
-		NotifyVerdictChanges(item->history()->peer);
-	}
-}
-
 } // namespace
 
 bool IsRepeat(not_null<HistoryItem*> item) {
@@ -320,7 +297,42 @@ void ItemChanged(not_null<HistoryItem*> item) {
 	} else {
 		RemoveMembership(item);
 	}
-	RefreshRepeats(item);
+}
+
+void ItemEdited(not_null<HistoryItem*> item) {
+	auto &states = RepeatStates();
+	if (states.empty()) {
+		return;
+	}
+	const auto group = item->history()->owner().groups().find(item);
+	auto members = group ? group->items : HistoryItemsList{ item };
+	auto changed = false;
+	for (const auto member : members) {
+		const auto i = states.find(member);
+		if (i == end(states)) {
+			continue;
+		}
+		auto fresh = ComputeRepeatState(member, group);
+		if (fresh == i->second) {
+			continue;
+		}
+		const auto wasKeeper = Repeats().isKeeper(i->second.unit);
+		if (wasKeeper) {
+			Repeats().forget(i->second.unit);
+		}
+		i->second = std::move(fresh);
+		MarkRepeatHidden(member, false);
+		if (wasKeeper && i->second.key && Enabled(member->history()->peer, Filter::Repeats)) {
+			(void)Repeats().isRepeat(
+				ThreadOf(member),
+				*i->second.key,
+				i->second.unit);
+		}
+		changed = true;
+	}
+	if (changed) {
+		NotifyVerdictChanges(item->history()->peer);
+	}
 }
 
 void ItemRemoved(not_null<const HistoryItem*> item) {

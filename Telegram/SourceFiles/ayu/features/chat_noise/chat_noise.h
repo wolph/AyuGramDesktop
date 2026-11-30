@@ -32,6 +32,7 @@ struct Verdict {
 void ReleaseRepeat(not_null<HistoryItem*> item);
 [[nodiscard]] bool HasHidden(not_null<PeerData*> peer);
 void ItemChanged(not_null<HistoryItem*> item);
+void ItemEdited(not_null<HistoryItem*> item);
 void ItemRemoved(not_null<const HistoryItem*> item);
 void NotifyVerdictChanges(not_null<PeerData*> peer);
 [[nodiscard]] rpl::producer<not_null<History*>> verdictChanges();
