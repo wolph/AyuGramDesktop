@@ -28,6 +28,8 @@ struct Verdict {
 };
 
 [[nodiscard]] Verdict Evaluate(not_null<HistoryItem*> item);
+[[nodiscard]] bool IsRepeat(not_null<HistoryItem*> item);
+void ReleaseRepeat(not_null<HistoryItem*> item);
 [[nodiscard]] bool HasHidden(not_null<PeerData*> peer);
 void ItemChanged(not_null<HistoryItem*> item);
 void ItemRemoved(not_null<const HistoryItem*> item);

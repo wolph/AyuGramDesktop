@@ -7,14 +7,19 @@
 
 #include "ayu/features/chat_noise/chat_noise.h"
 
+#include "ayu/features/chat_noise/chat_noise_repeats.h"
 #include "ayu/features/filters/filters_cache_controller.h"
+#include "crl/crl_on_main.h"
+#include "data/data_groups.h"
 #include "data/data_peer.h"
 #include "data/data_session.h"
 #include "history/history.h"
 #include "history/history_item.h"
 #include "main/main_session.h"
 #include "rpl/event_stream.h"
+#include "ui/text/text_entity.h"
 
+#include <optional>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -25,8 +30,32 @@ using Registry = std::unordered_map<
 	not_null<History*>,
 	std::unordered_set<const HistoryItem*>>;
 
+struct RepeatState {
+	std::optional<uint64> key;
+	FullMsgId unit;
+
+	friend inline bool operator==(
+		const RepeatState &,
+		const RepeatState &) = default;
+};
+
 [[nodiscard]] Registry &MembershipItems() {
 	static auto result = Registry();
+	return result;
+}
+
+[[nodiscard]] Registry &RepeatHidden() {
+	static auto result = Registry();
+	return result;
+}
+
+[[nodiscard]] std::unordered_map<const HistoryItem*, RepeatState> &RepeatStates() {
+	static auto result = std::unordered_map<const HistoryItem*, RepeatState>();
+	return result;
+}
+
+[[nodiscard]] RepeatIndex &Repeats() {
+	static auto result = RepeatIndex();
 	return result;
 }
 
@@ -53,34 +82,70 @@ void SubscribeToRemoval(not_null<Main::Session*> session) {
 	});
 }
 
-} // namespace
+void NotifyLater(not_null<PeerData*> peer) {
+	crl::on_main(&peer->session(), [=] {
+		NotifyVerdictChanges(peer);
+	});
+}
 
-Verdict Evaluate(not_null<HistoryItem*> item) {
-	if (item->ayuMembership() != Membership::AboutOther) {
-		return {};
+[[nodiscard]] ThreadKey ThreadOf(not_null<const HistoryItem*> item) {
+	const auto peer = item->history()->peer;
+	return {
+		.peer = peer->id,
+		.topicRootId = peer->isForum() ? item->topicRootId() : MsgId(),
+	};
+}
+
+[[nodiscard]] TextWithEntities TextOf(
+		not_null<HistoryItem*> item,
+		const Data::Group *group) {
+	if (!group) {
+		return item->originalText();
 	}
-	return { .hidden = Enabled(item->history()->peer, Filter::Membership) };
+	auto result = TextWithEntities();
+	for (const auto &member : group->items) {
+		const auto text = member->originalText();
+		const auto shift = int(result.text.size());
+		for (const auto &entity : text.entities) {
+			result.entities.push_back(EntityInText(
+				entity.type(),
+				entity.offset() + shift,
+				entity.length(),
+				entity.data()));
+		}
+		result.text.append(text.text).append(QChar('\n'));
+	}
+	return result;
 }
 
-bool HasHidden(not_null<PeerData*> peer) {
-	const auto &items = MembershipItems();
-	const auto i = items.find(peer->owner().history(peer));
-	return (i != end(items))
-		&& !i->second.empty()
-		&& Enabled(peer, Filter::Membership);
+[[nodiscard]] RepeatState ComputeRepeatState(not_null<HistoryItem*> item) {
+	const auto group = item->history()->owner().groups().find(item);
+	return {
+		.key = RepeatKey(TextOf(item, group)),
+		.unit = (group && !group->items.empty())
+			? group->items.front()->fullId()
+			: item->fullId(),
+	};
 }
 
-void ItemChanged(not_null<HistoryItem*> item) {
+void MarkRepeatHidden(not_null<const HistoryItem*> item, bool hidden) {
+	auto &items = RepeatHidden();
 	const auto history = item->history();
-	if (item->ayuMembership() == Membership::AboutOther) {
-		SubscribeToRemoval(&history->session());
-		MembershipItems()[history].insert(item);
-	} else {
-		ItemRemoved(item);
+	if (hidden) {
+		items[history].insert(item);
+		return;
+	}
+	const auto i = items.find(history);
+	if (i == end(items)) {
+		return;
+	}
+	i->second.erase(item);
+	if (i->second.empty()) {
+		items.erase(i);
 	}
 }
 
-void ItemRemoved(not_null<const HistoryItem*> item) {
+void RemoveMembership(not_null<const HistoryItem*> item) {
 	auto &items = MembershipItems();
 	const auto i = items.find(item->history());
 	if (i == end(items)) {
@@ -94,6 +159,123 @@ void ItemRemoved(not_null<const HistoryItem*> item) {
 	if (removed && Enabled(peer, Filter::Membership)) {
 		NotifyVerdictChanges(peer);
 	}
+}
+
+void ForgetRepeat(not_null<const HistoryItem*> item) {
+	auto &states = RepeatStates();
+	const auto i = states.find(item);
+	if (i == end(states)) {
+		return;
+	}
+	const auto unit = i->second.unit;
+	const auto owns = (unit == item->fullId());
+	const auto wasKeeper = owns && Repeats().isKeeper(unit);
+	states.erase(i);
+	MarkRepeatHidden(item, false);
+	if (owns) {
+		Repeats().forget(unit);
+	}
+	if (wasKeeper) {
+		NotifyVerdictChanges(item->history()->peer);
+	}
+}
+
+void RefreshRepeats(not_null<HistoryItem*> item) {
+	auto &states = RepeatStates();
+	if (states.empty()) {
+		return;
+	}
+	const auto group = item->history()->owner().groups().find(item);
+	auto members = group ? group->items : HistoryItemsList{ item };
+	auto keeperLost = false;
+	for (const auto member : members) {
+		const auto i = states.find(member);
+		if (i == end(states)) {
+			continue;
+		}
+		if (ComputeRepeatState(member) == i->second) {
+			continue;
+		}
+		keeperLost = keeperLost || Repeats().isKeeper(i->second.unit);
+		Repeats().forget(i->second.unit);
+		states.erase(i);
+		MarkRepeatHidden(member, false);
+	}
+	if (keeperLost) {
+		NotifyVerdictChanges(item->history()->peer);
+	}
+}
+
+} // namespace
+
+bool IsRepeat(not_null<HistoryItem*> item) {
+	if (item->out() || !Enabled(item->history()->peer, Filter::Repeats)) {
+		return false;
+	}
+	auto &states = RepeatStates();
+	auto i = states.find(item);
+	if (i == end(states)) {
+		SubscribeToRemoval(&item->history()->session());
+		i = states.emplace(item.get(), ComputeRepeatState(item)).first;
+	}
+	const auto &state = i->second;
+	const auto repeat = state.key
+		&& Repeats().isRepeat(ThreadOf(item), *state.key, state.unit);
+	MarkRepeatHidden(item, repeat);
+	return repeat;
+}
+
+void ReleaseRepeat(not_null<HistoryItem*> item) {
+	const auto &states = RepeatStates();
+	const auto i = states.find(item);
+	if (i == end(states)) {
+		return;
+	}
+	MarkRepeatHidden(item, false);
+	if (!Repeats().isKeeper(i->second.unit)) {
+		return;
+	}
+	Repeats().forget(i->second.unit);
+	NotifyLater(item->history()->peer);
+}
+
+Verdict Evaluate(not_null<HistoryItem*> item) {
+	if (item->ayuMembership() != Membership::AboutOther) {
+		return {};
+	}
+	return { .hidden = Enabled(item->history()->peer, Filter::Membership) };
+}
+
+bool HasHidden(not_null<PeerData*> peer) {
+	const auto history = peer->owner().history(peer);
+	const auto &members = MembershipItems();
+	const auto i = members.find(history);
+	if ((i != end(members))
+		&& !i->second.empty()
+		&& Enabled(peer, Filter::Membership)) {
+		return true;
+	}
+	const auto &repeats = RepeatHidden();
+	const auto j = repeats.find(history);
+	return (j != end(repeats))
+		&& !j->second.empty()
+		&& Enabled(peer, Filter::Repeats);
+}
+
+void ItemChanged(not_null<HistoryItem*> item) {
+	const auto history = item->history();
+	if (item->ayuMembership() == Membership::AboutOther) {
+		SubscribeToRemoval(&history->session());
+		MembershipItems()[history].insert(item);
+	} else {
+		RemoveMembership(item);
+	}
+	RefreshRepeats(item);
+}
+
+void ItemRemoved(not_null<const HistoryItem*> item) {
+	ForgetRepeat(item);
+	RemoveMembership(item);
 }
 
 void NotifyVerdictChanges(not_null<PeerData*> peer) {

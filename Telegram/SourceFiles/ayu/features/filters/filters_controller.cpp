@@ -150,19 +150,7 @@ bool isBlocked(const not_null<PeerData*> peer) {
 	);
 }
 
-bool filtered(const not_null<HistoryItem*> item) {
-	if (showingFilteredMessages.contains(item->history()->peer->id.value)) {
-		return false;
-	}
-
-	if (item->out()) {
-		return false;
-	}
-
-	if (AyuFeatures::ChatNoise::Evaluate(item).hidden) {
-		return true;
-	}
-
+bool filteredByRegexOrBlocked(const not_null<HistoryItem*> item) {
 	const auto &settings = AyuSettings::getInstance();
 	if (!settings.filtersEnabled()) {
 		return false;
@@ -194,6 +182,24 @@ bool filtered(const not_null<HistoryItem*> item) {
 		return res.value();
 	}
 	return false;
+}
+
+bool filtered(const not_null<HistoryItem*> item) {
+	if (showingFilteredMessages.contains(item->history()->peer->id.value)) {
+		return false;
+	}
+
+	if (item->out()) {
+		return false;
+	}
+
+	if (AyuFeatures::ChatNoise::Evaluate(item).hidden
+		|| filteredByRegexOrBlocked(item)) {
+		AyuFeatures::ChatNoise::ReleaseRepeat(item);
+		return true;
+	}
+
+	return AyuFeatures::ChatNoise::IsRepeat(item);
 }
 
 std::optional<bool> filteredMessagesShown(not_null<PeerData*> peer) {
