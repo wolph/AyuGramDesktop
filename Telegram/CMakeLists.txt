@@ -231,6 +231,8 @@ set(ayugram_files
         ayu/features/chat_noise/chat_noise_settings.h
         ayu/features/link_health/link_health_parse.cpp
         ayu/features/link_health/link_health_parse.h
+        ayu/features/link_health/link_health_store.cpp
+        ayu/features/link_health/link_health_store.h
         ayu/features/message_shot/message_shot.cpp
         ayu/features/message_shot/message_shot.h
         ayu/features/message_shot/message_shot_theme_state.cpp

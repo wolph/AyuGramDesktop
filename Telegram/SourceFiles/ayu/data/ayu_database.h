@@ -56,6 +56,14 @@ void deleteAllExclusions();
 bool hasFilters();
 bool hasPerDialogFilters();
 
+std::vector<LinkStatusRecord> getAllLinkStatuses();
+void upsertLinkStatus(const LinkStatusRecord &record);
+void deleteLinkStatus(int kind, const std::string &identity);
+
+std::vector<ClickedLinkRecord> getAllClickedLinks();
+void insertClickedLink(const ClickedLinkRecord &record);
+void deleteClickedLink(long long hash);
+
 void moveCurrentDatabase();
 
 }

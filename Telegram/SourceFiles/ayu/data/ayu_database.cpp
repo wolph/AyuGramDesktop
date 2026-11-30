@@ -141,6 +141,19 @@ auto storage = make_storage(
 		make_column("dialogId", &SpyMessageContentsRead::dialogId),
 		make_column("messageId", &SpyMessageContentsRead::messageId),
 		make_column("entityCreateDate", &SpyMessageContentsRead::entityCreateDate)
+	),
+	make_table<LinkStatusRecord>(
+		"LinkStatus",
+		make_column("kind", &LinkStatusRecord::kind),
+		make_column("identity", &LinkStatusRecord::identity),
+		make_column("status", &LinkStatusRecord::status),
+		make_column("checkedAt", &LinkStatusRecord::checkedAt),
+		primary_key(&LinkStatusRecord::kind, &LinkStatusRecord::identity)
+	),
+	make_table<ClickedLinkRecord>(
+		"ClickedLink",
+		make_column("hash", &ClickedLinkRecord::hash, primary_key()),
+		make_column("firstClick", &ClickedLinkRecord::firstClick)
 	)
 );
 
@@ -532,6 +545,80 @@ void deleteExclusion(ID dialogId, std::vector<char> filterId) {
 		);
 	} catch (std::exception &ex) {
 		LOG(("Failed to delete regex filter exclusion for some reason: %1").arg(ex.what()));
+	}
+}
+
+std::vector<LinkStatusRecord> getAllLinkStatuses() {
+	try {
+		return storage.get_all<LinkStatusRecord>();
+	} catch (std::exception &ex) {
+		LOG(("Failed to read link statuses for some reason: %1").arg(ex.what()));
+		return {};
+	}
+}
+
+void upsertLinkStatus(const LinkStatusRecord &record) {
+	try {
+		storage.begin_transaction();
+		storage.replace(record);
+		storage.commit();
+	} catch (std::exception &ex) {
+		try {
+			storage.rollback();
+		} catch (...) {
+		}
+		LOG(("Failed to save link status for some reason: %1").arg(ex.what()));
+	}
+}
+
+void deleteLinkStatus(int kind, const std::string &identity) {
+	try {
+		storage.begin_transaction();
+		storage.remove<LinkStatusRecord>(kind, identity);
+		storage.commit();
+	} catch (std::exception &ex) {
+		try {
+			storage.rollback();
+		} catch (...) {
+		}
+		LOG(("Failed to delete link status for some reason: %1").arg(ex.what()));
+	}
+}
+
+std::vector<ClickedLinkRecord> getAllClickedLinks() {
+	try {
+		return storage.get_all<ClickedLinkRecord>();
+	} catch (std::exception &ex) {
+		LOG(("Failed to read clicked links for some reason: %1").arg(ex.what()));
+		return {};
+	}
+}
+
+void insertClickedLink(const ClickedLinkRecord &record) {
+	try {
+		storage.begin_transaction();
+		storage.replace(record);
+		storage.commit();
+	} catch (std::exception &ex) {
+		try {
+			storage.rollback();
+		} catch (...) {
+		}
+		LOG(("Failed to save clicked link for some reason: %1").arg(ex.what()));
+	}
+}
+
+void deleteClickedLink(long long hash) {
+	try {
+		storage.begin_transaction();
+		storage.remove<ClickedLinkRecord>(hash);
+		storage.commit();
+	} catch (std::exception &ex) {
+		try {
+			storage.rollback();
+		} catch (...) {
+		}
+		LOG(("Failed to delete clicked link for some reason: %1").arg(ex.what()));
 	}
 }
 

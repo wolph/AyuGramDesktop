@@ -135,3 +135,17 @@ public:
 	int messageId;
 	int entityCreateDate;
 };
+
+struct LinkStatusRecord
+{
+	int kind;
+	std::string identity;
+	int status;
+	long long checkedAt;
+};
+
+struct ClickedLinkRecord
+{
+	long long hash;
+	long long firstClick;
+};
