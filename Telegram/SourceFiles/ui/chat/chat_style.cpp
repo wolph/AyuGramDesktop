@@ -152,7 +152,7 @@ ColorIndexValues SimpleColorIndexValues(QColor color, int patternIndex) {
 std::vector<Text::SpecialColor> SyntaxHighlightColors(
 		not_null<const style::palette*> palette) {
 	auto result = std::vector<Text::SpecialColor>();
-	result.reserve(8);
+	result.reserve(kSyntaxHighlightColorsCount);
 	const auto push = [&](const style::color &color) {
 		result.push_back({ &color->p, &color->p });
 	};
@@ -164,6 +164,7 @@ std::vector<Text::SpecialColor> SyntaxHighlightColors(
 	push(palette->statisticsChartLineBlue());
 	push(palette->statisticsChartLinePurple());
 	push(palette->statisticsChartLineGreen());
+	Ensures(result.size() == kSyntaxHighlightColorsCount);
 	return result;
 }
 
@@ -694,6 +695,7 @@ void ChatStyle::applyAdjustedServiceBg(QColor serviceBg) {
 std::span<Text::SpecialColor> ChatStyle::highlightColors() const {
 	if (_highlightColors.empty()) {
 		_highlightColors = SyntaxHighlightColors(this);
+		Assert(_highlightColors.size() == kAyuLinkGreyIn);
 		_highlightColors.push_back({
 			&msgInDateFg()->p,
 			&msgInDateFgSelected()->p,
@@ -704,7 +706,11 @@ std::span<Text::SpecialColor> ChatStyle::highlightColors() const {
 		});
 		_highlightColors.push_back({
 			&statisticsChartLinePurple()->p,
+			&historyLinkInFgSelected()->p,
+		});
+		_highlightColors.push_back({
 			&statisticsChartLinePurple()->p,
+			&historyLinkOutFgSelected()->p,
 		});
 	}
 	return _highlightColors;

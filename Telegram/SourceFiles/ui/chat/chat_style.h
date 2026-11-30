@@ -43,9 +43,11 @@ inline constexpr auto kColorPatternsCount = Text::kMaxQuoteOutlines;
 inline constexpr auto kColorIndexCount = uint8(1 << 6);
 inline constexpr auto kSimpleColorIndexCount = uint8(7);
 
-inline constexpr auto kAyuLinkGreyIn = 8;
-inline constexpr auto kAyuLinkGreyOut = 9;
-inline constexpr auto kAyuLinkVisited = 10;
+inline constexpr auto kSyntaxHighlightColorsCount = 8;
+inline constexpr auto kAyuLinkGreyIn = kSyntaxHighlightColorsCount;
+inline constexpr auto kAyuLinkGreyOut = kSyntaxHighlightColorsCount + 1;
+inline constexpr auto kAyuLinkVisitedIn = kSyntaxHighlightColorsCount + 2;
+inline constexpr auto kAyuLinkVisitedOut = kSyntaxHighlightColorsCount + 3;
 
 inline constexpr auto kDefaultBgOpacity = 0.12;
 inline constexpr auto kDefaultOutline1Opacity = 0.9;

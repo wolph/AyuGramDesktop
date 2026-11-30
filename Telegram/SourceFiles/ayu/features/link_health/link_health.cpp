@@ -633,9 +633,11 @@ TextWithEntities DecorateLinks(
 		TextWithEntities text,
 		not_null<HistoryItem*> item) {
 	const auto &store = Store::Instance();
-	const auto grey = item->out()
-		? Ui::kAyuLinkGreyOut
-		: Ui::kAyuLinkGreyIn;
+	const auto out = item->out();
+	const auto grey = out ? Ui::kAyuLinkGreyOut : Ui::kAyuLinkGreyIn;
+	const auto visited = out
+		? Ui::kAyuLinkVisitedOut
+		: Ui::kAyuLinkVisitedIn;
 	auto added = std::vector<EntityInText>();
 	for (const auto &entity : text.entities) {
 		const auto type = entity.type();
@@ -657,7 +659,7 @@ TextWithEntities DecorateLinks(
 			EntityType::Colorized,
 			entity.offset(),
 			entity.length(),
-			QString(QChar((dead ? grey : Ui::kAyuLinkVisited) + 1)),
+			QString(QChar((dead ? grey : visited) + 1)),
 		});
 	}
 	if (added.empty()) {
