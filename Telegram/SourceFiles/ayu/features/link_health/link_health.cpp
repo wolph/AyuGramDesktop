@@ -1,0 +1,518 @@
+// This is the source code of AyuGram for Desktop.
+//
+// We do not and cannot prevent the use of our code,
+// but be respectful and credit the original author.
+//
+// Copyright @Radolyn, 2026
+
+#include "ayu/features/link_health/link_health.h"
+
+#include "ayu/features/chat_noise/chat_noise.h"
+#include "ayu/features/chat_noise/chat_noise_settings.h"
+#include "ayu/features/link_health/link_health_checker.h"
+#include "crl/crl_on_main.h"
+#include "data/data_peer.h"
+#include "data/data_session.h"
+#include "history/history.h"
+#include "history/history_item.h"
+#include "main/main_session.h"
+
+#include <rpl/event_stream.h>
+
+#include <algorithm>
+#include <map>
+#include <memory>
+#include <set>
+#include <unordered_map>
+#include <unordered_set>
+
+namespace AyuFeatures::LinkHealth {
+namespace {
+
+struct ItemLinks {
+	not_null<HistoryItem*> item;
+	std::vector<Link> links;
+	bool onlyDead = false;
+};
+
+struct PendingEdit {
+	not_null<HistoryItem*> item;
+	bool wasOnlyDead = false;
+};
+
+using ItemSet = std::unordered_set<const HistoryItem*>;
+
+struct SessionState {
+	explicit SessionState(not_null<Main::Session*> session)
+	: session(session) {
+	}
+
+	const not_null<Main::Session*> session;
+	std::unordered_map<const HistoryItem*, ItemLinks> items;
+	std::unordered_map<QString, ItemSet> byIdentity;
+	std::unordered_map<uint64, ItemSet> byClick;
+	std::map<FullMsgId, int> onScreen;
+	std::set<FullMsgId> unread;
+	std::unordered_set<QString> pendingIdentities;
+	std::unordered_set<uint64> pendingClicks;
+	std::unordered_map<const HistoryItem*, PendingEdit> pendingEdits;
+	bool flushScheduled = false;
+	rpl::lifetime lifetime;
+};
+
+using States = std::unordered_map<
+	Main::Session*,
+	std::unique_ptr<SessionState>>;
+
+[[nodiscard]] States &AllStates() {
+	static auto result = States();
+	return result;
+}
+
+[[nodiscard]] rpl::event_stream<FullMsgId> &ItemStream() {
+	static auto result = rpl::event_stream<FullMsgId>();
+	return result;
+}
+
+[[nodiscard]] SessionState *StateIf(not_null<Main::Session*> session) {
+	const auto &states = AllStates();
+	const auto i = states.find(session);
+	return (i != end(states)) ? i->second.get() : nullptr;
+}
+
+[[nodiscard]] bool Checkable(const Link &link) {
+	return (link.kind != Kind::Other) && !link.identity.isEmpty();
+}
+
+void Index(SessionState &state, const ItemLinks &entry) {
+	const auto key = entry.item.get();
+	for (const auto &link : entry.links) {
+		if (Checkable(link)) {
+			state.byIdentity[link.identity].insert(key);
+		}
+		state.byClick[ClickHash(link.clickIdentity)].insert(key);
+	}
+}
+
+template <typename Map, typename Key>
+void EraseFromIndex(Map &map, const Key &key, const HistoryItem *item) {
+	const auto i = map.find(key);
+	if (i == end(map)) {
+		return;
+	}
+	i->second.erase(item);
+	if (i->second.empty()) {
+		map.erase(i);
+	}
+}
+
+void Unindex(SessionState &state, const ItemLinks &entry) {
+	const auto key = entry.item.get();
+	for (const auto &link : entry.links) {
+		EraseFromIndex(state.byIdentity, link.identity, key);
+		EraseFromIndex(state.byClick, ClickHash(link.clickIdentity), key);
+	}
+}
+
+[[nodiscard]] const ItemLinks &Ensure(
+		SessionState &state,
+		not_null<HistoryItem*> item) {
+	auto i = state.items.find(item);
+	if (i == end(state.items)) {
+		auto links = ExtractLinks(item);
+		const auto onlyDead = OnlyDeadLinks(links);
+		i = state.items.emplace(item.get(), ItemLinks{
+			.item = item,
+			.links = std::move(links),
+			.onlyDead = onlyDead,
+		}).first;
+		Index(state, i->second);
+	}
+	return i->second;
+}
+
+void ReleaseLane(
+		SessionState &state,
+		FullMsgId id,
+		Lane lane) {
+	if (const auto checker = CheckerIf(state.session)) {
+		checker->release(id, lane);
+	}
+}
+
+void Forget(SessionState &state, not_null<const HistoryItem*> item) {
+	state.pendingEdits.erase(item);
+	const auto i = state.items.find(item);
+	if (i != end(state.items)) {
+		Unindex(state, i->second);
+		state.items.erase(i);
+	}
+	const auto id = item->fullId();
+	if (state.unread.erase(id)) {
+		ReleaseLane(state, id, Lane::Unread);
+	}
+	if (state.onScreen.erase(id)) {
+		ReleaseLane(state, id, Lane::Screen);
+	}
+}
+
+void Flush(not_null<Main::Session*> session);
+
+void ScheduleFlush(SessionState &state) {
+	if (state.flushScheduled) {
+		return;
+	}
+	state.flushScheduled = true;
+	const auto session = state.session;
+	crl::on_main(session.get(), [=] {
+		Flush(session);
+	});
+}
+
+void Subscribe(SessionState &state) {
+	const auto raw = &state;
+	state.session->data().itemRemoved(
+	) | rpl::on_next([=](not_null<const HistoryItem*> item) {
+		Forget(*raw, item);
+	}, state.lifetime);
+	Store::Instance().statusChanges(
+	) | rpl::on_next([=](const QString &identity) {
+		if (raw->byIdentity.contains(identity)) {
+			raw->pendingIdentities.insert(identity);
+			ScheduleFlush(*raw);
+		}
+	}, state.lifetime);
+	Store::Instance().clickChanges(
+	) | rpl::on_next([=](uint64 hash) {
+		if (raw->byClick.contains(hash)) {
+			raw->pendingClicks.insert(hash);
+			ScheduleFlush(*raw);
+		}
+	}, state.lifetime);
+}
+
+[[nodiscard]] SessionState &StateFor(not_null<Main::Session*> session) {
+	if (const auto state = StateIf(session)) {
+		return *state;
+	}
+	auto &states = AllStates();
+	const auto i = states.emplace(
+		session.get(),
+		std::make_unique<SessionState>(session)).first;
+	Subscribe(*i->second);
+	session->lifetime().add([=] {
+		AllStates().erase(session.get());
+	});
+	return *i->second;
+}
+
+[[nodiscard]] ItemSet TakeTouched(SessionState &state) {
+	auto result = ItemSet();
+	const auto add = [&](const auto &map, const auto &key) {
+		const auto i = map.find(key);
+		if (i != end(map)) {
+			result.insert(i->second.begin(), i->second.end());
+		}
+	};
+	for (const auto &identity : base::take(state.pendingIdentities)) {
+		add(state.byIdentity, identity);
+	}
+	for (const auto hash : base::take(state.pendingClicks)) {
+		add(state.byClick, hash);
+	}
+	return result;
+}
+
+[[nodiscard]] bool Recompute(SessionState &state, const HistoryItem *key) {
+	const auto i = state.items.find(key);
+	if (i == end(state.items)) {
+		return false;
+	}
+	const auto onlyDead = OnlyDeadLinks(i->second.links);
+	const auto changed = (onlyDead != i->second.onlyDead);
+	i->second.onlyDead = onlyDead;
+	return changed;
+}
+
+void Announce(
+		SessionState &state,
+		not_null<HistoryItem*> item,
+		bool verdictChanged,
+		std::vector<not_null<PeerData*>> &peers) {
+	state.session->data().requestItemTextRefresh(item);
+	ItemStream().fire(item->fullId());
+	const auto peer = item->history()->peer;
+	if (verdictChanged
+		&& ChatNoise::Enabled(peer, ChatNoise::Filter::DeadLinks)
+		&& !ranges::contains(peers, peer)) {
+		peers.push_back(peer);
+	}
+}
+
+void Flush(not_null<Main::Session*> session) {
+	const auto state = StateIf(session);
+	if (!state) {
+		return;
+	}
+	state->flushScheduled = false;
+	auto peers = std::vector<not_null<PeerData*>>();
+	for (const auto key : TakeTouched(*state)) {
+		const auto changed = Recompute(*state, key);
+		const auto i = state->items.find(key);
+		if (i != end(state->items)) {
+			Announce(*state, i->second.item, changed, peers);
+		}
+	}
+	for (const auto &[key, edit] : base::take(state->pendingEdits)) {
+		const auto &entry = Ensure(*state, edit.item);
+		const auto changed = (entry.onlyDead != edit.wasOnlyDead);
+		Announce(*state, edit.item, changed, peers);
+	}
+	for (const auto peer : peers) {
+		ChatNoise::NotifyVerdictChanges(peer);
+	}
+}
+
+void Enter(SessionState &state, FullMsgId id) {
+	++state.onScreen[id];
+}
+
+void Leave(SessionState &state, FullMsgId id) {
+	const auto i = state.onScreen.find(id);
+	if (i == end(state.onScreen)) {
+		return;
+	} else if (--i->second > 0) {
+		return;
+	}
+	state.onScreen.erase(i);
+	ReleaseLane(state, id, Lane::Screen);
+}
+
+void WantAll(
+		not_null<Main::Session*> session,
+		const ItemLinks &entry,
+		Lane lane) {
+	auto &checker = CheckerFor(session);
+	for (const auto &link : entry.links) {
+		if (Checkable(link)) {
+			checker.want(link.kind, link.identity, entry.item->fullId(), lane);
+		}
+	}
+}
+
+[[nodiscard]] bool HasCheckable(const ItemLinks &entry) {
+	return ranges::any_of(entry.links, Checkable);
+}
+
+void Record(
+		not_null<Main::Session*> session,
+		Kind kind,
+		const QString &identity,
+		Status status) {
+	if (identity.isEmpty() || status == Status::Unchecked) {
+		return;
+	}
+	Store::Instance().setStatus(kind, identity, status);
+	CheckerFor(session).resolved(kind, identity);
+}
+
+void FeedEntered(
+		SessionState &state,
+		const std::vector<FullMsgId> &shown,
+		const std::vector<not_null<HistoryItem*>> &items) {
+	auto batch = std::vector<not_null<HistoryItem*>>();
+	const auto send = [&] {
+		if (!batch.empty()) {
+			ItemsOnScreen(batch.front()->history(), batch);
+			batch.clear();
+		}
+	};
+	for (const auto item : items) {
+		const auto id = item->fullId();
+		if (ranges::binary_search(shown, id)) {
+			continue;
+		}
+		Enter(state, id);
+		if (!batch.empty() && batch.front()->history() != item->history()) {
+			send();
+		}
+		batch.push_back(item);
+	}
+	send();
+}
+
+} // namespace
+
+void ItemsOnScreen(
+		not_null<History*> history,
+		const std::vector<not_null<HistoryItem*>> &items) {
+	const auto session = &history->session();
+	auto &state = StateFor(session);
+	const auto queue = ChatNoise::FactsFor(history->peer).groupOrChannel;
+	for (const auto item : items) {
+		const auto &entry = Ensure(state, item);
+		if (queue && item->isRegular()) {
+			WantAll(session, entry, Lane::Screen);
+		}
+	}
+}
+
+void ItemUnreadIncoming(not_null<HistoryItem*> item) {
+	const auto history = item->history();
+	if (!item->isRegular()
+		|| item->out()
+		|| !ChatNoise::Enabled(history->peer, ChatNoise::Filter::DeadLinks)) {
+		return;
+	}
+	const auto session = &history->session();
+	auto &state = StateFor(session);
+	const auto &entry = Ensure(state, item);
+	if (!HasCheckable(entry)) {
+		return;
+	}
+	state.unread.insert(item->fullId());
+	WantAll(session, entry, Lane::Unread);
+}
+
+void ItemRead(not_null<HistoryItem*> item) {
+	const auto state = StateIf(&item->history()->session());
+	const auto id = item->fullId();
+	if (state && state->unread.erase(id)) {
+		ReleaseLane(*state, id, Lane::Unread);
+	}
+}
+
+void ItemsReadTill(not_null<History*> history, MsgId upTo) {
+	const auto state = StateIf(&history->session());
+	if (!state || state->unread.empty()) {
+		return;
+	}
+	const auto peerId = history->peer->id;
+	auto i = state->unread.lower_bound(FullMsgId(peerId, MsgId(0)));
+	while (i != end(state->unread) && i->peer == peerId && i->msg <= upTo) {
+		const auto id = *i;
+		i = state->unread.erase(i);
+		ReleaseLane(*state, id, Lane::Unread);
+	}
+}
+
+void ItemTextChanged(not_null<HistoryItem*> item) {
+	const auto state = StateIf(&item->history()->session());
+	if (!state) {
+		return;
+	}
+	const auto i = state->items.find(item);
+	if (i == end(state->items)) {
+		return;
+	}
+	state->pendingEdits.emplace(item.get(), PendingEdit{
+		.item = item,
+		.wasOnlyDead = i->second.onlyDead,
+	});
+	Unindex(*state, i->second);
+	state->items.erase(i);
+	ScheduleFlush(*state);
+}
+
+void RecordClick(const QString &url) {
+	if (!url.isEmpty()) {
+		Store::Instance().markClicked(ClickHash(ClickIdentity(url)));
+	}
+}
+
+void RecordInviteResult(
+		not_null<Main::Session*> session,
+		const QString &hash,
+		Status status) {
+	Record(session, Kind::Invite, hash, status);
+}
+
+void RecordNameResult(
+		not_null<Main::Session*> session,
+		const QString &name,
+		Status status) {
+	const auto link = ParseUrl(u"tg://resolve?domain="_q + name);
+	if (link.kind == Kind::Name) {
+		Record(session, Kind::Name, link.identity, status);
+	}
+}
+
+void RecordResolvedName(
+		not_null<Main::Session*> session,
+		const QString &name,
+		const MTPcontacts_ResolvedPeer &result) {
+	const auto peer = session->data().peerLoaded(
+		peerFromMTP(result.data().vpeer()));
+	if (peer) {
+		RecordNameResult(session, name, StatusFromPeer(peer));
+	}
+}
+
+bool OnlyDeadLinks(const std::vector<Link> &links) {
+	const auto &store = Store::Instance();
+	auto any = false;
+	for (const auto &link : links) {
+		if (!Checkable(link)
+			|| !NotWorking(store.status(link.kind, link.identity))) {
+			return false;
+		}
+		any = true;
+	}
+	return any;
+}
+
+bool HasOnlyDeadLinks(not_null<HistoryItem*> item) {
+	auto &state = StateFor(&item->history()->session());
+	return Ensure(state, item).onlyDead;
+}
+
+rpl::producer<FullMsgId> itemChanges() {
+	return ItemStream().events();
+}
+
+ScreenItems::~ScreenItems() {
+	clear();
+}
+
+void ScreenItems::update(std::vector<not_null<HistoryItem*>> items) {
+	std::erase_if(items, [](not_null<HistoryItem*> item) {
+		return !item->isRegular();
+	});
+	auto ids = std::vector<FullMsgId>();
+	ids.reserve(items.size());
+	for (const auto item : items) {
+		ids.push_back(item->fullId());
+	}
+	ranges::sort(ids);
+	if (ids == _shown) {
+		return;
+	} else if (ids.empty()) {
+		clear();
+		return;
+	}
+	const auto session = &items.front()->history()->session();
+	if (_session.get() != session) {
+		clear();
+		_session = base::make_weak(session);
+	}
+	auto &state = StateFor(session);
+	for (const auto &id : _shown) {
+		if (!ranges::binary_search(ids, id)) {
+			Leave(state, id);
+		}
+	}
+	FeedEntered(state, _shown, items);
+	_shown = std::move(ids);
+}
+
+void ScreenItems::clear() {
+	const auto session = _session.get();
+	if (const auto state = session ? StateIf(session) : nullptr) {
+		for (const auto &id : _shown) {
+			Leave(*state, id);
+		}
+	}
+	_shown.clear();
+}
+
+} // namespace AyuFeatures::LinkHealth

@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "api/api_chat_invite.h"
+#include "ayu/features/link_health/link_health.h"
 
 #include "apiwrap.h"
 #include "api/api_credits.h"
@@ -673,6 +674,7 @@ void CheckChatInvite(
 	const auto session = &controller->session();
 	const auto weak = base::make_weak(controller);
 	session->api().checkChatInvite(hash, [=](const MTPChatInvite &result) {
+		AyuFeatures::LinkHealth::RecordInviteResult(session, hash, AyuFeatures::LinkHealth::StatusFromInvite(result));
 		const auto strong = weak.get();
 		if (!strong) {
 			return;
@@ -741,6 +743,7 @@ void CheckChatInvite(
 			}
 		});
 	}, [=](const MTP::Error &error) {
+		AyuFeatures::LinkHealth::RecordInviteResult(session, hash, AyuFeatures::LinkHealth::StatusFromInviteError(error));
 		if (MTP::IsFloodError(error)) {
 			if (const auto strong = weak.get()) {
 				strong->show(Ui::MakeInformBox(tr::lng_flood_error()));

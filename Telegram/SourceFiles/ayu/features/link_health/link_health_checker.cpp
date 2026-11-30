@@ -39,6 +39,18 @@ constexpr auto kFloodMargin = crl::time(5000);
 	return { .status = map(error) };
 }
 
+[[nodiscard]] std::map<Main::Session*, std::unique_ptr<Checker>> &Checkers() {
+	static auto result = std::map<
+		Main::Session*,
+		std::unique_ptr<Checker>>();
+	return result;
+}
+
+[[nodiscard]] RequestFactory &TestRequestFactory() {
+	static auto result = RequestFactory();
+	return result;
+}
+
 } // namespace
 
 Request MakeServerRequest(not_null<Main::Session*> session) {
@@ -116,25 +128,35 @@ void Checker::want(
 		Lane which) {
 	if (kind == Kind::Other
 		|| identity.isEmpty()
-		|| wasTried(kind, identity)
-		|| inFlight(kind, identity)) {
+		|| wasTried(kind, identity)) {
 		return;
 	}
-	auto &store = Store::Instance();
-	if (!NeedsCheck(
-			kind,
-			store.status(kind, identity),
-			store.checkedAt(kind, identity),
-			base::unixtime::now())) {
-		return;
-	}
-	if (kind == Kind::Name) {
-		if (const auto peer = _session->data().peerByUsername(identity)) {
-			store.setStatus(kind, identity, StatusFromPeer(peer));
-			markTried(kind, identity);
+	if (!inFlight(kind, identity)) {
+		auto &store = Store::Instance();
+		if (!NeedsCheck(
+				kind,
+				store.status(kind, identity),
+				store.checkedAt(kind, identity),
+				base::unixtime::now())) {
 			return;
 		}
+		if (kind == Kind::Name) {
+			if (const auto peer = _session->data().peerByUsername(identity)) {
+				store.setStatus(kind, identity, StatusFromPeer(peer));
+				markTried(kind, identity);
+				return;
+			}
+		}
 	}
+	addOwner(kind, identity, owner, which);
+	pump();
+}
+
+void Checker::addOwner(
+		Kind kind,
+		const QString &identity,
+		FullMsgId owner,
+		Lane which) {
 	auto &entries = lane(which);
 	const auto i = std::find_if(entries.begin(), entries.end(), [&](
 			const Entry &entry) {
@@ -146,7 +168,6 @@ void Checker::want(
 		== i->owners.end()) {
 		i->owners.push_back(owner);
 	}
-	pump();
 }
 
 void Checker::release(FullMsgId owner, Lane which) {
@@ -180,6 +201,10 @@ void Checker::resolved(Kind kind, const QString &identity) {
 	if (inFlight(kind, identity)) {
 		_inFlightIgnored = true;
 	}
+}
+
+void Checker::setRequestForTest(Request request) {
+	_request = std::move(request);
 }
 
 void Checker::setIntervalsForTest(
@@ -263,19 +288,35 @@ void Checker::finish(
 }
 
 Checker &CheckerFor(not_null<Main::Session*> session) {
-	static auto checkers = std::map<
-		Main::Session*,
-		std::unique_ptr<Checker>>();
+	auto &checkers = Checkers();
 	auto i = checkers.find(session);
 	if (i == checkers.end()) {
+		const auto &factory = TestRequestFactory();
 		i = checkers.emplace(
 			session.get(),
-			std::make_unique<Checker>(session)).first;
+			std::make_unique<Checker>(
+				session,
+				factory ? factory(session) : nullptr)).first;
 		session->lifetime().add([=] {
-			checkers.erase(session.get());
+			Checkers().erase(session.get());
 		});
 	}
 	return *i->second;
+}
+
+Checker *CheckerIf(not_null<Main::Session*> session) {
+	const auto &checkers = Checkers();
+	const auto i = checkers.find(session);
+	return (i != checkers.end()) ? i->second.get() : nullptr;
+}
+
+void SetRequestFactoryForTest(RequestFactory factory) {
+	TestRequestFactory() = std::move(factory);
+	for (const auto &[session, checker] : Checkers()) {
+		checker->setRequestForTest(TestRequestFactory()
+			? TestRequestFactory()(session)
+			: MakeServerRequest(session));
+	}
 }
 
 } // namespace AyuFeatures::LinkHealth

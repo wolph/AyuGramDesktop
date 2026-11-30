@@ -85,6 +85,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 // AyuGram includes
 #include "ayu/ayu_settings.h"
 #include "ayu/ayu_state.h"
+#include "ayu/features/link_health/link_health.h"
 
 
 namespace {
@@ -1697,6 +1698,7 @@ void History::newItemAdded(not_null<HistoryItem*> item, NewAddType type) {
 		}
 	} else {
 		if (item->unread(this)) {
+			AyuFeatures::LinkHealth::ItemUnreadIncoming(item);
 			if (unreadCountKnown()) {
 				setUnreadCount(unreadCount() + 1);
 			} else if (!isForum()) {
@@ -3737,6 +3739,7 @@ void History::validateMonoAndForumUnread(MsgId readTillId) {
 }
 
 void History::setInboxReadTill(MsgId upTo) {
+	AyuFeatures::LinkHealth::ItemsReadTill(this, upTo);
 	if (_inboxReadBefore) {
 		tryMarkForumIntervalRead(*_inboxReadBefore, upTo + 1);
 		tryMarkMonoforumIntervalRead(*_inboxReadBefore, upTo + 1);

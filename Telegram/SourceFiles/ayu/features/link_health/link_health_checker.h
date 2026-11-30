@@ -50,6 +50,7 @@ public:
 	void release(FullMsgId owner, Lane lane);
 	void resolved(Kind kind, const QString &identity);
 
+	void setRequestForTest(Request request);
 	void setIntervalsForTest(
 		crl::time invite,
 		crl::time name,
@@ -73,6 +74,11 @@ private:
 	[[nodiscard]] bool inFlight(Kind kind, const QString &identity) const;
 	[[nodiscard]] bool wasTried(Kind kind, const QString &identity) const;
 	void markTried(Kind kind, const QString &identity);
+	void addOwner(
+		Kind kind,
+		const QString &identity,
+		FullMsgId owner,
+		Lane which);
 	void dropFromLanes(Kind kind, const QString &identity);
 	void pump();
 	void send(Kind kind, const QString &identity);
@@ -93,5 +99,9 @@ private:
 };
 
 [[nodiscard]] Checker &CheckerFor(not_null<Main::Session*> session);
+[[nodiscard]] Checker *CheckerIf(not_null<Main::Session*> session);
+
+using RequestFactory = Fn<Request(not_null<Main::Session*> session)>;
+void SetRequestFactoryForTest(RequestFactory factory);
 
 } // namespace AyuFeatures::LinkHealth

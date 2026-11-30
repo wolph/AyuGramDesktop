@@ -47,6 +47,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 // AyuGram includes
 #include "ayu/ayu_settings.h"
+#include "ayu/features/link_health/link_health.h"
 
 
 namespace {
@@ -274,6 +275,7 @@ void HiddenUrlClickHandler::Open(QString url, QVariant context) {
 			!external.isEmpty()) {
 		url = external;
 	}
+	const auto original = url;
 	url = Core::TryConvertUrlToLocal(url);
 	if (Core::InternalPassportOrOAuthLink(url)) {
 		return;
@@ -281,6 +283,7 @@ void HiddenUrlClickHandler::Open(QString url, QVariant context) {
 
 	if (url.startsWith(u"tg://"_q, Qt::CaseInsensitive)
 		|| url.startsWith(u"internal:"_q, Qt::CaseInsensitive)) {
+		AyuFeatures::LinkHealth::RecordClick(original);
 		UrlClickHandler::Open(url, QVariant::fromValue([&] {
 			auto result = context.value<ClickHandlerContext>();
 			result.mayShowConfirmation = !base::IsCtrlPressed();

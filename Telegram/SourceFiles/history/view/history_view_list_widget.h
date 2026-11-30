@@ -7,6 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #pragma once
 
+#include "ayu/features/link_health/link_health.h"
 #include "base/timer.h"
 #include "ui/rp_widget.h"
 #include "ui/effects/animations.h"
@@ -536,6 +537,7 @@ protected:
 	void visibleTopBottomUpdated(
 		int visibleTop,
 		int visibleBottom) override;
+	void feedLinkHealth();
 
 	bool eventHook(QEvent *e) override; // calls touchEvent when necessary
 	void touchEvent(QTouchEvent *e);
@@ -864,6 +866,7 @@ private:
 	const not_null<ListDelegate*> _delegate;
 	const not_null<Main::Session*> _session;
 	const std::unique_ptr<EmojiInteractions> _emojiInteractions;
+	AyuFeatures::LinkHealth::ScreenItems _linkHealthScreen;
 	const Context _context;
 	const bool _inverted = false;
 

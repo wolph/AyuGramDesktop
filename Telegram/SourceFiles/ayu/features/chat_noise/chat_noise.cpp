@@ -9,6 +9,7 @@
 
 #include "ayu/features/chat_noise/chat_noise_repeats.h"
 #include "ayu/features/filters/filters_cache_controller.h"
+#include "ayu/features/link_health/link_health.h"
 #include "crl/crl_on_main.h"
 #include "data/data_groups.h"
 #include "data/data_peer.h"
@@ -54,6 +55,11 @@ struct RepeatState {
 	return result;
 }
 
+[[nodiscard]] Registry &DeadLinkHidden() {
+	static auto result = Registry();
+	return result;
+}
+
 [[nodiscard]] std::unordered_map<const HistoryItem*, RepeatState> &RepeatStates() {
 	static auto result = std::unordered_map<const HistoryItem*, RepeatState>();
 	return result;
@@ -89,6 +95,7 @@ void ClearSession(not_null<Main::Session*> session) {
 	};
 	std::erase_if(MembershipItems(), ofSession);
 	std::erase_if(RepeatHidden(), ofSession);
+	std::erase_if(DeadLinkHidden(), ofSession);
 }
 
 void SubscribeToRemoval(not_null<Main::Session*> session) {
@@ -164,8 +171,10 @@ void NotifyLater(not_null<PeerData*> peer) {
 	};
 }
 
-void MarkRepeatHidden(not_null<const HistoryItem*> item, bool hidden) {
-	auto &items = RepeatHidden();
+void MarkHidden(
+		Registry &items,
+		not_null<const HistoryItem*> item,
+		bool hidden) {
 	const auto history = item->history();
 	if (hidden) {
 		auto &bucket = items[history];
@@ -181,6 +190,24 @@ void MarkRepeatHidden(not_null<const HistoryItem*> item, bool hidden) {
 	if (i->second.items.empty()) {
 		items.erase(i);
 	}
+}
+
+void MarkRepeatHidden(not_null<const HistoryItem*> item, bool hidden) {
+	MarkHidden(RepeatHidden(), item, hidden);
+}
+
+void MarkDeadLinkHidden(not_null<const HistoryItem*> item, bool hidden) {
+	if (hidden) {
+		SubscribeToRemoval(&item->history()->session());
+	}
+	MarkHidden(DeadLinkHidden(), item, hidden);
+}
+
+[[nodiscard]] bool HasInRegistry(
+		const Registry &registry,
+		not_null<History*> history) {
+	const auto i = registry.find(history);
+	return (i != end(registry)) && !i->second.items.empty();
 }
 
 void RemoveMembership(not_null<const HistoryItem*> item) {
@@ -265,29 +292,30 @@ void ReleaseRepeat(not_null<HistoryItem*> item) {
 }
 
 Verdict Evaluate(not_null<HistoryItem*> item) {
-	if (item->ayuMembership() != Membership::AboutOther) {
-		return {};
+	const auto peer = item->history()->peer;
+	if (item->ayuMembership() == Membership::AboutOther) {
+		return { .hidden = Enabled(peer, Filter::Membership) };
 	}
-	return { .hidden = Enabled(item->history()->peer, Filter::Membership) };
+	const auto dead = Enabled(peer, Filter::DeadLinks)
+		&& LinkHealth::HasOnlyDeadLinks(item);
+	MarkDeadLinkHidden(item, dead);
+	return dead
+		? Verdict{ .hidden = true, .by = Filter::DeadLinks }
+		: Verdict();
 }
 
 bool HasHidden(not_null<PeerData*> peer) {
 	const auto history = peer->owner().history(peer);
-	const auto &members = MembershipItems();
-	const auto i = members.find(history);
-	if ((i != end(members))
-		&& !i->second.items.empty()
-		&& Enabled(peer, Filter::Membership)) {
-		return true;
-	}
-	const auto &repeats = RepeatHidden();
-	const auto j = repeats.find(history);
-	return (j != end(repeats))
-		&& !j->second.items.empty()
-		&& Enabled(peer, Filter::Repeats);
+	return (HasInRegistry(MembershipItems(), history)
+			&& Enabled(peer, Filter::Membership))
+		|| (HasInRegistry(RepeatHidden(), history)
+			&& Enabled(peer, Filter::Repeats))
+		|| (HasInRegistry(DeadLinkHidden(), history)
+			&& Enabled(peer, Filter::DeadLinks));
 }
 
 void ItemChanged(not_null<HistoryItem*> item) {
+	LinkHealth::ItemTextChanged(item);
 	const auto history = item->history();
 	if (item->ayuMembership() == Membership::AboutOther) {
 		SubscribeToRemoval(&history->session());
@@ -300,6 +328,7 @@ void ItemChanged(not_null<HistoryItem*> item) {
 }
 
 void ItemEdited(not_null<HistoryItem*> item) {
+	LinkHealth::ItemTextChanged(item);
 	auto &states = RepeatStates();
 	if (states.empty()) {
 		return;
@@ -336,6 +365,7 @@ void ItemEdited(not_null<HistoryItem*> item) {
 }
 
 void ItemRemoved(not_null<const HistoryItem*> item) {
+	MarkDeadLinkHidden(item, false);
 	ForgetRepeat(item);
 	RemoveMembership(item);
 }

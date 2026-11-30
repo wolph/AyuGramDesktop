@@ -1292,9 +1292,22 @@ void ListWidget::visibleTopBottomUpdated(
 	_applyUpdatedScrollState.call();
 
 	_emojiInteractions->visibleAreaUpdated(_visibleTop, _visibleBottom);
+	feedLinkHealth();
 	if (_overlayHost) {
 		_overlayHost->updatePosition();
 	}
+}
+
+void ListWidget::feedLinkHealth() {
+	auto items = std::vector<not_null<HistoryItem*>>();
+	enumerateItems<EnumItemsDirection::TopToBottom>([&](
+			not_null<Element*> view,
+			int itemtop,
+			int itembottom) {
+		items.push_back(view->data());
+		return true;
+	});
+	_linkHealthScreen.update(std::move(items));
 }
 
 void ListWidget::applyUpdatedScrollState() {

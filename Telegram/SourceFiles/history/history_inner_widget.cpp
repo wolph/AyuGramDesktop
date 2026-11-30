@@ -4650,6 +4650,7 @@ void HistoryInner::visibleAreaUpdated(int top, int bottom) {
 			till);
 	}
 	checkActivation();
+	feedLinkHealth();
 
 	_emojiInteractions->visibleAreaUpdated(
 		_visibleAreaTop,
@@ -4926,6 +4927,18 @@ void HistoryInner::setupThanosEffect() {
 			_thanosController->captureOnRemoval(removal.view->data());
 		}
 	}, lifetime());
+}
+
+void HistoryInner::feedLinkHealth() {
+	auto items = std::vector<not_null<HistoryItem*>>();
+	enumerateItems<EnumItemsDirection::TopToBottom>([&](
+			not_null<Element*> view,
+			int itemtop,
+			int itembottom) {
+		items.push_back(view->data());
+		return true;
+	});
+	_linkHealthScreen.update(std::move(items));
 }
 
 HistoryInner::~HistoryInner() {

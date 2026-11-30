@@ -131,6 +131,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 // AyuGram includes
 #include "ayu/ayu_settings.h"
+#include "ayu/features/link_health/link_health.h"
 
 
 namespace Window {
@@ -522,6 +523,7 @@ void SessionNavigation::resolveUsername(
 		const QString &referral) {
 	if (referral.isEmpty()) {
 		if (const auto peer = _session->data().peerByUsername(username)) {
+			AyuFeatures::LinkHealth::RecordNameResult(_session, username, AyuFeatures::LinkHealth::Status::Working);
 			done(peer);
 			return;
 		}
@@ -534,8 +536,10 @@ void SessionNavigation::resolveUsername(
 		MTP_string(referral)
 	)).done([=](const MTPcontacts_ResolvedPeer &result) {
 		resolveDone(result, done);
+		AyuFeatures::LinkHealth::RecordResolvedName(_session, username, result);
 	}).fail([=](const MTP::Error &error) {
 		_resolveRequestId = 0;
+		AyuFeatures::LinkHealth::RecordNameResult(_session, username, AyuFeatures::LinkHealth::StatusFromNameError(error));
 		if (error.type() == u"STARREF_EXPIRED"_q) {
 			parentController()->showToast(tr::lng_star_ref_stopped(tr::now));
 		} else if (error.code() == 400) {

@@ -7,6 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #pragma once
 
+#include "ayu/features/link_health/link_health.h"
 #include "base/timer.h"
 #include "data/data_report.h"
 #include "ui/rp_widget.h"
@@ -246,6 +247,7 @@ public:
 
 	// updates history->scrollTopItem/scrollTopOffset
 	void visibleAreaUpdated(int top, int bottom);
+	void feedLinkHealth();
 
 	int historyHeight() const;
 	int historyScrollTop() const;
@@ -587,6 +589,7 @@ private:
 	const not_null<History*> _history;
 	const not_null<HistoryView::ElementDelegate*> _elementDelegate;
 	const std::unique_ptr<HistoryView::EmojiInteractions> _emojiInteractions;
+	AyuFeatures::LinkHealth::ScreenItems _linkHealthScreen;
 	std::shared_ptr<Ui::ChatTheme> _theme;
 
 	History *_migrated = nullptr;
