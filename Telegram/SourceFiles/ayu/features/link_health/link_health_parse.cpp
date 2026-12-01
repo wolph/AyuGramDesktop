@@ -106,7 +106,9 @@ struct Split {
 
 [[nodiscard]] Link ParseScheme(const Split &split) {
 	const auto query = QUrlQuery(split.query.mid(1));
-	if (split.host == u"join"_q) {
+	if (split.host == u"msg_url"_q) {
+		return Link{ .kind = Kind::Share };
+	} else if (split.host == u"join"_q) {
 		return Invite(query.queryItemValue(u"invite"_q));
 	} else if (split.host == u"resolve"_q) {
 		return Name(query.queryItemValue(u"domain"_q));
@@ -128,6 +130,8 @@ struct Split {
 		return Invite(first.mid(3));
 	} else if (first.toLower() == u"joinchat"_q) {
 		return (segments.size() > 1) ? Invite(segments[1]) : Link();
+	} else if (first.toLower() == u"share"_q) {
+		return Link{ .kind = Kind::Share };
 	} else if (IsReserved(first)) {
 		return Link();
 	} else if (first.toLower() == u"s"_q) {

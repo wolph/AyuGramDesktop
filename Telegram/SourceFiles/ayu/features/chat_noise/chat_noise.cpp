@@ -59,6 +59,11 @@ struct RepeatState {
 	return result;
 }
 
+[[nodiscard]] Registry &ShareHidden() {
+	static auto result = Registry();
+	return result;
+}
+
 [[nodiscard]] std::unordered_map<const HistoryItem*, RepeatState> &RepeatStates() {
 	static auto result = std::unordered_map<const HistoryItem*, RepeatState>();
 	return result;
@@ -94,6 +99,7 @@ void ClearSession(not_null<Main::Session*> session) {
 	std::erase_if(MembershipItems(), ofSession);
 	std::erase_if(RepeatHidden(), ofSession);
 	std::erase_if(DeadLinkHidden(), ofSession);
+	std::erase_if(ShareHidden(), ofSession);
 }
 
 void SubscribeToRemoval(not_null<Main::Session*> session) {
@@ -202,6 +208,13 @@ void MarkDeadLinkHidden(not_null<const HistoryItem*> item, bool hidden) {
 	MarkHidden(DeadLinkHidden(), item, hidden);
 }
 
+void MarkShareHidden(not_null<const HistoryItem*> item, bool hidden) {
+	if (hidden) {
+		SubscribeToRemoval(&item->history()->session());
+	}
+	MarkHidden(ShareHidden(), item, hidden);
+}
+
 [[nodiscard]] bool HasInRegistry(
 		const Registry &registry,
 		not_null<History*> history) {
@@ -298,6 +311,13 @@ Verdict Evaluate(not_null<HistoryItem*> item) {
 	if (item->ayuMembership() == Membership::AboutOther) {
 		return { .hidden = Enabled(peer, Filter::Membership) };
 	}
+	if (Enabled(peer, Filter::ShareLinks)
+		&& LinkHealth::HasShareLinks(item)) {
+		MarkDeadLinkHidden(item, false);
+		MarkShareHidden(item, true);
+		return { .hidden = true, .by = Filter::ShareLinks };
+	}
+	MarkShareHidden(item, false);
 	const auto dead = Enabled(peer, Filter::DeadLinks)
 		&& LinkHealth::HasOnlyDeadLinks(item);
 	MarkDeadLinkHidden(item, dead);
@@ -313,7 +333,9 @@ bool HasHidden(not_null<PeerData*> peer) {
 		|| (HasInRegistry(RepeatHidden(), history)
 			&& Enabled(peer, Filter::Repeats))
 		|| (HasInRegistry(DeadLinkHidden(), history)
-			&& Enabled(peer, Filter::DeadLinks));
+			&& Enabled(peer, Filter::DeadLinks))
+		|| (HasInRegistry(ShareHidden(), history)
+			&& Enabled(peer, Filter::ShareLinks));
 }
 
 void ItemChanged(not_null<HistoryItem*> item) {
@@ -371,6 +393,7 @@ void ItemEdited(not_null<HistoryItem*> item) {
 
 void ItemRemoved(not_null<const HistoryItem*> item) {
 	MarkDeadLinkHidden(item, false);
+	MarkShareHidden(item, false);
 	ForgetRepeat(item);
 	RemoveMembership(item);
 }

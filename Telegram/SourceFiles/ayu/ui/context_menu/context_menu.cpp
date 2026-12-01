@@ -317,6 +317,7 @@ void AddAyuGramActions(PeerData *peerData,
 				addNoise(Filter::Membership, tr::ayu_ChatNoiseHideMembership(tr::now));
 				addNoise(Filter::Repeats, tr::ayu_ChatNoiseHideRepeats(tr::now));
 				addNoise(Filter::DeadLinks, tr::ayu_ChatNoiseHideDeadLinks(tr::now));
+				addNoise(Filter::ShareLinks, tr::ayu_ChatNoiseHideShareLinks(tr::now));
 				if (showFilters
 					|| filteredToggleShown.has_value()
 					|| saveDeletedMessages) {

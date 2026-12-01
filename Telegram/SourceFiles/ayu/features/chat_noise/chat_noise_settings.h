@@ -19,6 +19,7 @@ enum class Filter : uchar {
 	Membership = 0,
 	Repeats = 1,
 	DeadLinks = 2,
+	ShareLinks = 3,
 };
 
 enum class Override : uchar {

@@ -155,7 +155,7 @@ void Checker::want(
 		const QString &identity,
 		FullMsgId owner,
 		Lane which) {
-	if (kind == Kind::Other
+	if (((kind != Kind::Invite) && (kind != Kind::Name))
 		|| identity.isEmpty()
 		|| (which == Lane::Unread && kind == Kind::Name)) {
 		return;
