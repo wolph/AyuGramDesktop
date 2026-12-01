@@ -47,11 +47,13 @@ struct ItemLinks {
 	not_null<HistoryItem*> item;
 	std::vector<Link> links;
 	bool onlyDead = false;
+	bool hasShare = false;
 };
 
 struct PendingEdit {
 	not_null<HistoryItem*> item;
 	bool wasOnlyDead = false;
+	bool wasShare = false;
 };
 
 enum class LinksVerdict : uchar {
@@ -160,7 +162,8 @@ void SettlePendingClicks(Kind kind, const QString &identity, bool opened) {
 }
 
 [[nodiscard]] bool Checkable(const Link &link) {
-	return (link.kind != Kind::Other) && !link.identity.isEmpty();
+	return ((link.kind == Kind::Invite) || (link.kind == Kind::Name))
+		&& !link.identity.isEmpty();
 }
 
 void Index(SessionState &state, const ItemLinks &entry) {
@@ -193,6 +196,12 @@ void Unindex(SessionState &state, const ItemLinks &entry) {
 	}
 }
 
+[[nodiscard]] bool ContainsShare(const std::vector<Link> &links) {
+	return ranges::any_of(links, [](const Link &link) {
+		return link.kind == Kind::Share;
+	});
+}
+
 [[nodiscard]] const ItemLinks &Ensure(
 		SessionState &state,
 		not_null<HistoryItem*> item) {
@@ -200,10 +209,12 @@ void Unindex(SessionState &state, const ItemLinks &entry) {
 	if (i == end(state.items)) {
 		auto links = ExtractLinks(item);
 		const auto onlyDead = OnlyDeadLinks(links);
+		const auto hasShare = ContainsShare(links);
 		i = state.items.emplace(item.get(), ItemLinks{
 			.item = item,
 			.links = std::move(links),
 			.onlyDead = onlyDead,
+			.hasShare = hasShare,
 		}).first;
 		Index(state, i->second);
 	}
@@ -321,9 +332,9 @@ void Announce(
 	state.session->data().requestItemTextRefresh(item);
 	ItemStream().fire(item->fullId());
 	const auto peer = item->history()->peer;
-	if (verdictChanged
-		&& ChatNoise::Enabled(peer, ChatNoise::Filter::DeadLinks)
-		&& !ranges::contains(peers, peer)) {
+	const auto noisy = ChatNoise::Enabled(peer, ChatNoise::Filter::DeadLinks)
+		|| ChatNoise::Enabled(peer, ChatNoise::Filter::ShareLinks);
+	if (verdictChanged && noisy && !ranges::contains(peers, peer)) {
 		peers.push_back(peer);
 	}
 }
@@ -344,7 +355,8 @@ void Flush(not_null<Main::Session*> session) {
 	}
 	for (const auto &[key, edit] : base::take(state->pendingEdits)) {
 		const auto &entry = Ensure(*state, edit.item);
-		const auto changed = (entry.onlyDead != edit.wasOnlyDead);
+		const auto changed = (entry.onlyDead != edit.wasOnlyDead)
+			|| (entry.hasShare != edit.wasShare);
 		Announce(*state, edit.item, changed, peers);
 	}
 	for (const auto peer : peers) {
@@ -580,6 +592,7 @@ void ItemTextChanged(not_null<HistoryItem*> item) {
 	state->pendingEdits.emplace(item.get(), PendingEdit{
 		.item = item,
 		.wasOnlyDead = i->second.onlyDead,
+		.wasShare = i->second.hasShare,
 	});
 	Unindex(*state, i->second);
 	state->items.erase(i);
@@ -652,6 +665,17 @@ bool HasOnlyDeadLinks(not_null<HistoryItem*> item) {
 	return group
 		? GroupOnlyDead(state, group)
 		: Ensure(state, item).onlyDead;
+}
+
+bool HasShareLinks(not_null<HistoryItem*> item) {
+	auto &state = StateFor(&item->history()->session());
+	const auto group = item->history()->owner().groups().find(item);
+	if (!group) {
+		return Ensure(state, item).hasShare;
+	}
+	return ranges::any_of(group->items, [&](not_null<HistoryItem*> member) {
+		return Ensure(state, member).hasShare;
+	});
 }
 
 bool HasPendingLinks(not_null<HistoryItem*> item) {

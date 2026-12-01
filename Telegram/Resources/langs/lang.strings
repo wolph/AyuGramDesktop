@@ -9268,3 +9268,4 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "ayu_ChatNoiseHideMembership" = "Hide join and leave messages";
 "ayu_ChatNoiseHideRepeats" = "Hide repeated messages";
 "ayu_ChatNoiseHideDeadLinks" = "Hide messages with only dead links";
+"ayu_ChatNoiseHideShareLinks" = "Hide messages with share links";

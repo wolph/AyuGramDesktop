@@ -20,6 +20,7 @@ enum class Kind : uchar {
 	Invite = 0,
 	Name = 1,
 	Other = 2,
+	Share = 3,
 };
 
 struct Link {
